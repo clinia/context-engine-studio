@@ -18,7 +18,7 @@ export type VfsFormat = "narrative" | "structured" | "compact";
  */
 export const browseVfs = defineAction(
   async (driver, patientId: string, path?: VfsPath): Promise<Result<BrowseResult>> => {
-    const client = driver.getContextEngineClient();
+    const { client } = await driver.getContextEngine();
     const { data, error } = await client.http.GET("/v1/patients/{patientId}/vfs", {
       params: { path: { patientId }, query: path ? { path } : undefined },
     });
@@ -40,7 +40,7 @@ export const readVfs = defineAction(
     path: VfsPath,
     format: VfsFormat = "narrative",
   ): Promise<Result<ReadResponse>> => {
-    const client = driver.getContextEngineClient();
+    const { client } = await driver.getContextEngine();
     const { data, error } = await client.http.GET("/v1/patients/{patientId}/read", {
       params: { path: { patientId }, query: { path, format } },
     });

@@ -28,11 +28,20 @@ export function errorMessage(error: unknown): string {
  * thrown rejection — such as a Next.js Server Action body-size error or a network
  * failure that rejects before the action body runs — into an error result, so
  * callers can branch on `Result` without a try/catch.
+ * - `toError` maps the rejection; without it, the error is the rejection's message.
  */
-export async function attempt<T>(promise: Promise<Result<T>>): Promise<Result<T>> {
+export function attempt<T>(promise: Promise<Result<T>>): Promise<Result<T>>;
+export function attempt<T, E>(
+  promise: Promise<Result<T, E>>,
+  toError: (error: unknown) => E,
+): Promise<Result<T, E>>;
+export async function attempt<T, E>(
+  promise: Promise<Result<T, E | string>>,
+  toError: (error: unknown) => E | string = errorMessage,
+): Promise<Result<T, E | string>> {
   try {
     return await promise;
   } catch (error) {
-    return err(errorMessage(error));
+    return err(toError(error));
   }
 }

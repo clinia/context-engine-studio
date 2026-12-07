@@ -1,6 +1,10 @@
 import type { NextConfig } from "next";
 import createNextIntlPlugin from "next-intl/plugin";
 
+// Patient ingest batches (FHIR bundles + documents) routinely exceed the 1 MB
+// default for Server Action request bodies.
+const SERVER_ACTION_BODY_LIMIT = "25mb";
+
 const nextConfig: NextConfig = {
   /* config options here */
   reactCompiler: true,
@@ -9,13 +13,26 @@ const nextConfig: NextConfig = {
   transpilePackages: ["@t3-oss/env-nextjs", "@t3-oss/env-core", "@clinia/context-engine-js"],
   // PGlite loads its .wasm and .data files from its own package directory.
   // @clinia/ai loads connection SDKs lazily; bundling it resolves uninstalled ones.
-  serverExternalPackages: ["@electric-sql/pglite", "@clinia/ai"],
+  // @clinia/tenancy holds the tenant scope: each bundle that inlined it would get its own, and the
+  // driver instrumentation.ts creates would not see the tenant a request sets.
+  // The OpenTelemetry instrumentations patch modules as they are required, so they and
+  // @clinia/observability, which registers them, must load from node_modules.
+  serverExternalPackages: [
+    "@electric-sql/pglite",
+    "@clinia/ai",
+    "@clinia/tenancy",
+    "@clinia/observability",
+    "@opentelemetry/instrumentation-pg",
+    "@opentelemetry/instrumentation-runtime-node",
+    "@opentelemetry/instrumentation-undici",
+  ],
   experimental: {
-    // Patient ingest batches (FHIR bundles + documents) routinely exceed the
-    // 1 MB default for Server Action request bodies.
     serverActions: {
-      bodySizeLimit: "25mb",
+      bodySizeLimit: SERVER_ACTION_BODY_LIMIT,
     },
+    // The sign-in proxy matches Server Action requests and silently truncates
+    // their body past this size, which the action reports as "Unexpected end of form".
+    proxyClientMaxBodySize: SERVER_ACTION_BODY_LIMIT,
     // Next 16.3 defaults to running `typescript/bin/tsc` for the build-time
     // type check. Our `typescript` dependency is aliased to the
     // `@typescript/typescript6` preview, which ships no `bin/tsc` (only

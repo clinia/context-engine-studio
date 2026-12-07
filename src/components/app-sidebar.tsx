@@ -7,11 +7,14 @@ import { useTranslations } from "next-intl";
 import { NavChats } from "@/components/nav-chats";
 import { NavMain } from "@/components/nav-main";
 import { NavSecondary } from "@/components/nav-secondary";
+import { NavUser } from "@/components/nav-user";
 import { NavVfs } from "@/components/nav-vfs";
-import { PatientSwitcher } from "@/components/patient-switcher";
+import { NavDeletePatient } from "@/components/nav-delete-patient";
+import { WorkspaceSwitcher } from "@/components/workspace-switcher";
 import { ResizableSidebarRail } from "@/components/resizable-sidebar";
+import { HomeIcon } from "@/components/ui/icons/home";
 import { StacksIcon } from "@/components/ui/icons/stacks";
-import { Sidebar, SidebarContent, SidebarHeader } from "@/components/ui/sidebar";
+import { Sidebar, SidebarContent, SidebarFooter, SidebarHeader } from "@/components/ui/sidebar";
 import { usePatient } from "@/contexts/patient-provider";
 import { useVfsRoute } from "@/hooks/use-vfs-route";
 import { UploadIcon } from "@/components/ui/icons/upload";
@@ -21,6 +24,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
   const t = useTranslations("ingestions");
   const tResolution = useTranslations("resolution");
   const tChat = useTranslations("chat");
+  const tHome = useTranslations("home");
   const { activePatient } = usePatient();
   const { selectedPath, selectFile } = useVfsRoute();
   const router = useRouter();
@@ -42,6 +46,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
   const resolutionUrl = patientPath && `${patientPath}/resolution`;
 
   const navMain = [
+    { title: tHome("navLabel"), url: "/", icon: <HomeIcon /> },
     {
       title: tChat("newChat"),
       onClick: startChat,
@@ -64,7 +69,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
   return (
     <Sidebar className="border-r-0" {...props}>
       <SidebarHeader>
-        <PatientSwitcher />
+        <WorkspaceSwitcher />
         <NavMain items={navMain} />
       </SidebarHeader>
       <SidebarContent>
@@ -74,8 +79,13 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
           selectedPath={selectedPath}
           onSelectFile={selectFile}
         />
-        <NavSecondary className="mt-auto" />
       </SidebarContent>
+      <SidebarFooter>
+        <NavSecondary className="p-0">
+          <NavDeletePatient />
+        </NavSecondary>
+        <NavUser />
+      </SidebarFooter>
       <ResizableSidebarRail />
     </Sidebar>
   );

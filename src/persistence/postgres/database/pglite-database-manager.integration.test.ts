@@ -1,4 +1,5 @@
 import { sql } from "drizzle-orm";
+import { readMigrationFiles } from "drizzle-orm/migrator";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -47,7 +48,7 @@ describe("PgliteDatabaseManager", () => {
     const { rows } = (await inspect((db) =>
       db.execute(sql`select count(*)::int as count from drizzle.__drizzle_migrations`),
     )) as unknown as { rows: { count: number }[] };
-    expect(rows[0]?.count).toBe(1);
+    expect(rows[0]?.count).toBe(readMigrationFiles({ migrationsFolder: MIGRATIONS }).length);
   });
 
   it("refuses to create over an existing database", async () => {

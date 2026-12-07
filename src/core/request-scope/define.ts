@@ -24,3 +24,13 @@ export function defineRouteHandler<Ctx>(
 ): (req: Request, ctx: Ctx) => Promise<Response> {
   return defineAction(fn);
 }
+
+/**
+ * Defines a route handler that runs with the driver, outside any tenant or user scope.
+ * For routes that run before there is a user, such as sign-in and probes.
+ */
+export function defineUnscopedRouteHandler<Ctx>(
+  fn: (driver: Driver, req: Request, ctx: Ctx) => Promise<Response>,
+): (req: Request, ctx: Ctx) => Promise<Response> {
+  return (req, ctx) => fn(getDriver(), req, ctx);
+}

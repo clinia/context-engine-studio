@@ -33,7 +33,8 @@ export const listFactSlugs = defineAction(
     patientId: string,
     type: FactNodeType,
   ): Promise<Result<Record<string, string>>> => {
-    const { data, error } = await driver.getContextEngineClient().graph.queryFactNodes(patientId, {
+    const { client } = await driver.getContextEngine();
+    const { data, error } = await client.graph.queryFactNodes(patientId, {
       page: 0,
       perPage: MAX_GRAPH_PER_PAGE,
       filter: { type: { eq: type } },
@@ -41,10 +42,7 @@ export const listFactSlugs = defineAction(
     if (error) return err(errorMessage(error));
     return ok(
       Object.fromEntries(
-        (data?.data ?? []).flatMap(({ id, payload }) =>
-          // TODO(CCE-1989): drop once laboratory is finalized and able to be rendered in the studio.
-          payload.type === "laboratory" ? [] : [[factSlug(payload.display, id), id]],
-        ),
+        (data?.data ?? []).map(({ id, payload }) => [factSlug(payload.display, id), id]),
       ),
     );
   },

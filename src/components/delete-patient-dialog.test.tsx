@@ -10,7 +10,7 @@ import messages from "../../messages/en.json";
 
 const actions = vi.hoisted(() => ({
   deletePatient: vi.fn(async () => ({ ok: true, data: undefined })),
-  listPatients: vi.fn(async () => []),
+  listPatients: vi.fn(async () => ({ ok: true, data: [] })),
 }));
 vi.mock("@/lib/context-engine-client/actions", () => actions);
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }) }));

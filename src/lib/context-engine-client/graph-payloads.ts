@@ -23,10 +23,7 @@ export type FieldVerdict = FactConflicts[string];
 export type ExtractedFactPayload = ExtractedFactNode["payload"];
 
 /** A clinical code as a record carries it. `display` is the source's own wording. */
-// TODO(CCE-1989): include laboratory once its payload is finalized and able to be rendered in the studio.
-export type Coding = NonNullable<
-  Exclude<ExtractedFactPayload, { type: "laboratory" }>["codes"]
->[number];
+export type Coding = NonNullable<ExtractedFactPayload["codes"]>[number];
 
 /** Where one extracted record came from. */
 export type SourceReference = ExtractedFactPayload["source"];

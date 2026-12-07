@@ -9,6 +9,7 @@ import { STEP_FILL } from "@/components/resolution/merge-summary";
 import { formatCodeSystem, SourceTag, type Records } from "@/components/resolution/record-detail";
 import { LEVEL_DOT } from "@/components/resolution/resolution-badges";
 import { useExplainRule } from "@/components/resolution/rule-explanation";
+import type { FactNodeType } from "@/lib/context-engine-client/actions";
 import type { FieldVerdict } from "@/lib/context-engine-client/graph-payloads";
 import { fieldMatrix, type FieldSimilarity } from "@/lib/resolution/field-matrix";
 import { formatFieldValue, percent } from "@/lib/resolution/format";
@@ -16,6 +17,7 @@ import {
   scoreOf,
   STEPS,
   trailOf,
+  stepKey,
   type MergeLink,
   type MergeReasoning,
   type Step,
@@ -168,14 +170,17 @@ function StepHeading({ step, label }: { step: Step | null; label: string }) {
 
 /**
  * Each record once, grouped by the check that joined it, strongest first. A record opens
- * into every check its link went through.
+ * into every check its link went through. `type` is the fact's type, which names what an
+ * identity match compared.
  */
 export function RecordLinks({
   reasoning,
   records,
+  type,
 }: {
   reasoning: MergeReasoning;
   records: Records;
+  type: FactNodeType;
 }) {
   const t = useTranslations("resolution.reasoning");
   const numbers = useRecordNumbers(reasoning);
@@ -199,7 +204,7 @@ export function RecordLinks({
         <div key={step ?? "other"} className="space-y-1.5">
           <StepHeading
             step={step}
-            label={`${step ? t(`stepGroup.${step}`) : t("stepGroupOther")} · ${links.length}`}
+            label={`${step ? t(`stepGroup.${stepKey(step, type)}`) : t("stepGroupOther")} · ${links.length}`}
           />
           <ul className="space-y-2">
             {links.map((link) => (

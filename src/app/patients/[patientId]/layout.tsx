@@ -1,3 +1,4 @@
+import { CliniaError } from "@clinia/errorx";
 import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
 
@@ -18,8 +19,13 @@ export default async function PatientLayout({
   const { patientId } = await params;
   const id = decodeURIComponent(patientId);
 
-  const patients = await listPatients();
-  if (patients.length === 0) redirect("/onboarding");
+  const listed = await listPatients();
+  // Throws rather than redirects, so a reload retries this patient's URL.
+  if (!listed.ok) {
+    throw new CliniaError("INTERNAL", "patients unavailable", { cause: listed.error });
+  }
+  const patients = listed.data;
+  if (patients.length === 0) redirect("/");
   if (!patients.some((patient) => patient.registryKey === id)) notFound();
 
   return (

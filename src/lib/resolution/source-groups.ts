@@ -1,4 +1,4 @@
-import type { ExtractedRecord } from "@/lib/context-engine-client/actions";
+import type { ExtractedRecord } from "@/lib/context-engine-client/graph-to-extracted-record";
 
 /** The records one source contributed to a fact. */
 export type SourceGroup = {

@@ -1,6 +1,14 @@
 {
   "home": {
-    "title": "Hello world!"
+    "navLabel": "Home",
+    "title": "Open a patient",
+    "description": "Pick a patient from the sidebar or the full list, or create one from a folder of clinical files.",
+    "emptyTitle": "No patients in {workspace} yet",
+    "emptyTitleNoWorkspace": "No patients yet",
+    "emptyDescription": "Create a patient from a folder of FHIR, CDA, PDF or image files.",
+    "unavailableTitle": "Patients couldn't be loaded",
+    "unavailableDescription": "The Context Engine didn't answer. Try again in a moment.",
+    "retry": "Try again"
   },
   "chat": {
     "empty": "Ask anything about this patient's history.",
@@ -26,7 +34,14 @@
     "newChat": "New chat",
     "close": "Close",
     "send": "Send",
-    "stop": "Stop"
+    "stop": "Stop",
+    "noModel": "Chat needs a model. Connect one to start.",
+    "noModelAction": "Set up a model",
+    "noConnectionTitle": "Connect a model to chat",
+    "noConnectionDescription": "The assistant answers with a model from your own provider account. Add an Anthropic or OpenAI connection to start.",
+    "noConnectionPlaceholder": "Set up a model to start chatting",
+    "model": "Model",
+    "modelLoading": "Loading models…"
   },
   "navVfs": {
     "label": "Virtual file system",
@@ -38,7 +53,19 @@
   "navChats": {
     "label": "Chats",
     "loadError": "failed to load chats",
-    "empty": "no chats yet"
+    "empty": "no chats yet",
+    "actions": "More actions for {title}",
+    "openInNewTab": "Open in new tab",
+    "rename": "Rename",
+    "renameLabel": "Chat name",
+    "renameFailed": "Couldn't rename the chat. Try again.",
+    "delete": "Delete chat",
+    "deleteTitle": "Delete this chat?",
+    "deleteDescription": "“{title}” and its messages are deleted. This can't be undone.",
+    "deleteFailed": "Couldn't delete the chat. Try again.",
+    "cancel": "Cancel",
+    "confirmDelete": "Delete chat",
+    "deleting": "Deleting…"
   },
   "vfsViewer": {
     "selectPrompt": "Select a file to view its contents",
@@ -59,7 +86,13 @@
     "deleteDescription": "This permanently removes {name} and all associated entities, events, and relationships. This action cannot be undone.",
     "cancel": "Cancel",
     "confirmDelete": "Delete patient",
-    "deleting": "Deleting…"
+    "deleting": "Deleting…",
+    "settings": "Settings"
+  },
+  "signInError": {
+    "title": "Couldn't sign you in",
+    "description": "Signing in with your Clinia account didn't complete. Try again, and contact your administrator if it keeps failing.",
+    "retry": "Try again"
   },
   "patientNotFound": {
     "title": "Patient not found",
@@ -68,13 +101,24 @@
   },
   "patientSwitcher": {
     "patients": "Patients",
-    "noPatients": "No patients",
     "selectPatient": "Select a patient",
-    "createPatient": "Create patient"
+    "createPatient": "Create patient",
+    "viewAll": "View all patients"
+  },
+  "patientsTable": {
+    "search": "Search by name or ID",
+    "clearSearch": "Clear search",
+    "columnName": "Name",
+    "columnId": "Patient ID",
+    "noMatch": "No patients match “{query}”.",
+    "resultCount": "{count, plural, one {# patient} other {# patients}}",
+    "matchCount": "{shown} of {total, plural, one {# patient} other {# patients}}",
+    "sort": "Sort",
+    "sortAscending": "A to Z",
+    "sortDescending": "Z to A",
+    "sortReset": "Reset"
   },
   "patientIngest": {
-    "onboardingTitle": "Add your first patient",
-    "onboardingDescription": "Name a patient and drop a folder of clinical files (FHIR, CDA, PDFs or images) to ingest.",
     "createTitle": "Create a patient",
     "createDescription": "Name a patient and drop a folder of clinical files (FHIR, CDA, PDFs or images) to ingest.",
     "patientIdLabel": "Patient ID",
@@ -257,7 +301,11 @@
       },
       "stepJoined": {
         "source": "the same source",
-        "identity": "the same ingredients and route",
+        "identity": {
+          "medication": "the same ingredients and route",
+          "laboratory": "the same component, specimen and property",
+          "other": "the same identity"
+        },
         "code": "the same code",
         "wording": "wording",
         "meaning": "meaning",
@@ -266,7 +314,11 @@
       },
       "stepExact": {
         "source": "the same source",
-        "identity": "the same ingredients and route",
+        "identity": {
+          "medication": "the same ingredients and route",
+          "laboratory": "the same component, specimen and property",
+          "other": "the same identity"
+        },
         "code": "matching codes",
         "codeShared": "code <mono>{code}</mono>"
       },
@@ -301,7 +353,11 @@
       "noLink": "No recorded link",
       "stepGroup": {
         "source": "Same source record",
-        "identity": "Same ingredients and route",
+        "identity": {
+          "medication": "Same ingredients and route",
+          "laboratory": "Same component, specimen and property",
+          "other": "Same identity"
+        },
         "code": "Same code",
         "wording": "Wording, once normalized",
         "meaning": "Close in meaning",
@@ -386,5 +442,95 @@
       },
       "fallback": "Decided by {rule}."
     }
+  },
+  "modelSettings": {
+    "title": "Models",
+    "description": "Connect the model providers the chat can use. Pick the model in each chat. Keys are encrypted and never shown again.",
+    "connectionsTitle": "Connections",
+    "addConnection": "Add connection",
+    "emptyTitle": "No model connected",
+    "emptyDescription": "Add a connection to a model provider. The chat then lets you pick any of its models.",
+    "columnLabel": "Name",
+    "columnKind": "Provider",
+    "columnKey": "API key",
+    "columnTest": "Last test",
+    "columnActions": "Actions",
+    "keyHint": "ends in {hint}",
+    "keySet": "Set",
+    "keyMissing": "Not set",
+    "needsSecret": "Re-enter key",
+    "needsSecretHelp": "This key can't be read with the current secret key. Enter it again.",
+    "test": "Test",
+    "testing": "Testing…",
+    "edit": "Edit",
+    "delete": "Delete",
+    "status": {
+      "ok": "Passed",
+      "failed": "Failed",
+      "untested": "Not tested"
+    },
+    "reason": {
+      "auth": "The provider rejected the API key.",
+      "invalid_request": "The provider rejected the request. Check the model name.",
+      "tools_unsupported": "The model answered but doesn't accept tools, which the chat needs.",
+      "rate_limited": "The provider is busy. Try again in a moment.",
+      "timeout": "The provider didn't answer in time.",
+      "unknown": "The test call failed."
+    },
+    "testPassed": "Connection works",
+    "testFailed": "Connection test failed",
+    "testOutdated": "The connection changed during the test. Test it again.",
+    "addTitle": "Add a connection",
+    "editTitle": "Edit {label}",
+    "kind": "Provider",
+    "label": "Name",
+    "labelPlaceholder": "My Anthropic key",
+    "secretUnchanged": "Leave empty to keep the key ending in {hint}",
+    "secretUnchangedNoHint": "Leave empty to keep the current key",
+    "cancel": "Cancel",
+    "save": "Save",
+    "saving": "Saving…",
+    "deleteTitle": "Delete {label}?",
+    "deleteDescription": "The connection and its API key are removed. This can't be undone.",
+    "confirmDelete": "Delete connection",
+    "deleting": "Deleting…",
+    "kinds": {
+      "anthropic": "Anthropic",
+      "openai": "OpenAI"
+    },
+    "fields": {
+      "api_key": "API key"
+    },
+    "defaultForNewChats": "New chats start on this connection",
+    "deleteDefault": "New chats move to another connection."
+  },
+  "settings": {
+    "title": "Settings",
+    "back": "Back to Studio",
+    "models": "Models"
+  },
+  "navUser": {
+    "profile": "Profile",
+    "security": "Security",
+    "signOut": "Sign out",
+    "signingOut": "Signing out…",
+    "signOutFailed": "Couldn't sign out. Try again."
+  },
+  "workspaceSwitcher": {
+    "selectWorkspace": "Select a workspace",
+    "unavailable": "Unavailable",
+    "manageInConsole": "Manage workspaces",
+    "selectFailed": "Couldn't switch workspaces. Try again.",
+    "listFailed": "Couldn't load your workspaces.",
+    "listRateLimited": "Too many requests for your workspaces. Wait a moment, then try again.",
+    "retry": "Try again",
+    "linkUnavailable": "You can't open the workspace in this link, so Studio opened another one.",
+    "changedElsewhere": "Another tab switched workspaces. Reload this page to keep working.",
+    "reload": "Reload"
+  },
+  "workspaceGate": {
+    "title": "No workspace yet",
+    "description": "Studio opens the patients of a workspace. Create one in the Clinia console, then come back here.",
+    "createInConsole": "Create a workspace in the console"
   }
 }

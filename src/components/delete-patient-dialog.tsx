@@ -63,8 +63,7 @@ export function DeletePatientDialog({
     }
 
     onOpenChange(false);
-    // `/` redirects to the first remaining patient, or to /onboarding when none
-    // are left — covering both post-delete cases.
+    // Home lists the remaining patients, or offers to create one when none are left.
     router.push("/");
     router.refresh();
   };

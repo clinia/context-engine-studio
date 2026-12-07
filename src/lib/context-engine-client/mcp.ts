@@ -3,6 +3,7 @@ import "server-only";
 import type { TokenProvider } from "@clinia/context-engine-js";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import { withoutTrailingSlash } from "@/lib/url";
 import { dynamicTool, jsonSchema } from "ai";
 
 import { name as CLIENT_NAME, version as CLIENT_VERSION } from "../../../package.json";
@@ -72,19 +73,22 @@ export interface ContextEngineMcp {
 /**
  * Creates a {@link ContextEngineMcp} for the engine at `apiUrl`.
  * - `tokenProvider` is `undefined` when the engine is reached without authentication.
+ * - `headers` are sent on every request.
  */
 export function createContextEngineMcp(
   apiUrl: string,
   tokenProvider: TokenProvider | undefined,
+  headers: Record<string, string> = {},
 ): ContextEngineMcp {
   // The stateless MCP route sits at `/mcp` on the REST API's host.
-  const mcpUrl = `${apiUrl.replace(/\/$/, "")}/mcp`;
-  return { open: (params) => openSession(mcpUrl, tokenProvider, params) };
+  const mcpUrl = `${withoutTrailingSlash(apiUrl)}/mcp`;
+  return { open: (params) => openSession(mcpUrl, tokenProvider, headers, params) };
 }
 
 async function openSession(
   mcpUrl: string,
   tokenProvider: TokenProvider | undefined,
+  headers: Record<string, string>,
   params: { patientId: string; sessionId?: string },
 ): Promise<ContextEngineMcpSession> {
   const { patientId, sessionId } = params;
@@ -93,10 +97,11 @@ async function openSession(
   // channel uses the MCP SDK rather than the REST client, so it can't reuse the
   // openapi-fetch middleware — it calls the shared provider directly.
   const token = tokenProvider ? await tokenProvider() : null;
-  const transport = new StreamableHTTPClientTransport(
-    new URL(mcpUrl),
-    token ? { requestInit: { headers: { Authorization: `Bearer ${token}` } } } : undefined,
-  );
+  const transport = new StreamableHTTPClientTransport(new URL(mcpUrl), {
+    requestInit: {
+      headers: token ? { ...headers, Authorization: `Bearer ${token}` } : headers,
+    },
+  });
   // Identify ourselves to the engine from the manifest rather than from literals:
   // the version here was pinned at 0.1.0 while the package sat at 0.4.0, and a
   // bumped literal would just drift again at the next release.

@@ -1,9 +1,11 @@
 "use client";
 
 import { useTranslations } from "next-intl";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
 import React from "react";
 
-import { NavDeletePatient } from "@/components/nav-delete-patient";
+import { settingsHref } from "@/components/settings/settings-sidebar";
 import {
   SidebarGroup,
   SidebarGroupContent,
@@ -12,14 +14,26 @@ import {
   SidebarMenuItem,
 } from "@/components/ui/sidebar";
 import { HelpIcon } from "@/components/ui/icons/help";
+import { SettingsIcon } from "@/components/ui/icons/settings";
 
-export function NavSecondary({ ...props }: React.ComponentPropsWithoutRef<typeof SidebarGroup>) {
+/** Settings and help, then `children` as extra menu items. */
+export function NavSecondary({
+  children,
+  ...props
+}: React.ComponentPropsWithoutRef<typeof SidebarGroup>) {
   const t = useTranslations("navActions");
+  const pathname = usePathname();
 
   return (
     <SidebarGroup {...props}>
       <SidebarGroupContent>
         <SidebarMenu>
+          <SidebarMenuItem>
+            <SidebarMenuButton render={<Link href={settingsHref("/settings/models", pathname)} />}>
+              <SettingsIcon />
+              <span>{t("settings")}</span>
+            </SidebarMenuButton>
+          </SidebarMenuItem>
           <SidebarMenuItem>
             <SidebarMenuButton
               render={<a href="https://docs.clinia.com" target="_blank" rel="noreferrer" />}
@@ -28,7 +42,7 @@ export function NavSecondary({ ...props }: React.ComponentPropsWithoutRef<typeof
               <span>{t("help")}</span>
             </SidebarMenuButton>
           </SidebarMenuItem>
-          <NavDeletePatient />
+          {children}
         </SidebarMenu>
       </SidebarGroupContent>
     </SidebarGroup>

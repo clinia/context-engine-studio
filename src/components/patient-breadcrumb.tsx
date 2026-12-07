@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useTranslations } from "next-intl";
 import * as React from "react";
@@ -11,6 +12,7 @@ import {
   BreadcrumbPage,
   BreadcrumbSeparator,
 } from "@/components/ui/breadcrumb";
+import { PatientSwitcher } from "@/components/patient-switcher";
 import { patientLabel, usePatient } from "@/contexts/patient-provider";
 import { useVfsRoute } from "@/hooks/use-vfs-route";
 import { useVfsSegments } from "@/hooks/use-vfs-segments";
@@ -28,7 +30,7 @@ export function PatientBreadcrumb() {
   const tResolution = useTranslations("resolution");
   const tSwitcher = useTranslations("patientSwitcher");
   const { activePatient } = usePatient();
-  const { selectedPath, clearSelection } = useVfsRoute();
+  const { selectedPath } = useVfsRoute();
   const pathname = usePathname();
   const vfsLabels = useVfsLabels(activePatient?.registryKey ?? null, selectedPath);
 
@@ -46,17 +48,14 @@ export function PatientBreadcrumb() {
       {/* The page's heading for screen readers; an open file's viewer has a visible one. */}
       {(pageLabel || !selectedPath) && <h1 className="sr-only">{pageLabel ?? label}</h1>}
       <BreadcrumbList>
+        <BreadcrumbItem className="hidden sm:inline-flex">
+          <BreadcrumbLink render={<Link href="/patients" />}>
+            {tSwitcher("patients")}
+          </BreadcrumbLink>
+        </BreadcrumbItem>
+        <BreadcrumbSeparator className="hidden sm:inline-flex" />
         <BreadcrumbItem>
-          {segments.length === 0 ? (
-            <BreadcrumbPage className="line-clamp-1">{label}</BreadcrumbPage>
-          ) : (
-            <BreadcrumbLink
-              render={<button type="button" onClick={clearSelection} />}
-              className="line-clamp-1 cursor-pointer appearance-none border-0 bg-transparent p-0 font-[inherit]"
-            >
-              {label}
-            </BreadcrumbLink>
-          )}
+          <PatientSwitcher />
         </BreadcrumbItem>
 
         {segments.map((segment, index) => {

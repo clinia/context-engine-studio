@@ -1,2 +1,3 @@
-export { defineAction, defineRouteHandler } from "./define";
+export { defineAction, defineRouteHandler, defineUnscopedRouteHandler } from "./define";
 export * from "./request-scope";
+export { SessionRequestScopeResolver } from "./session-request-scope";

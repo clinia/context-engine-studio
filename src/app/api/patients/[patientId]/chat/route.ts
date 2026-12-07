@@ -1,6 +1,11 @@
+import { chatProviderOptions } from "@/core/ai";
+import type { Driver } from "@/core/driver";
+import { SliOutcome } from "@/core/observability/metrics";
 import { defineRouteHandler } from "@/core/request-scope";
+import { getCurrentTenantId } from "@/core/scope";
 import type { ChatMessageMetadata, ChatUIMessage } from "@/lib/chat-types";
 import { toSession } from "@/lib/chat/session";
+import { startChatTurn, type ChatTurnMetrics } from "@/lib/chat/turn-metrics";
 import { ingestSession } from "@/lib/context-engine-client/actions";
 import type {
   ContextEngineMcpSession,
@@ -11,9 +16,12 @@ import {
   convertToModelMessages,
   createUIMessageStream,
   createUIMessageStreamResponse,
+  safeValidateUIMessages,
   stepCountIs,
   streamText,
+  type UIMessageChunk,
 } from "ai";
+import { z } from "zod";
 
 /** Long-running tool loops can take a while; give the handler generous headroom. */
 export const maxDuration = 120;
@@ -22,59 +30,128 @@ const FALLBACK_SYSTEM_PROMPT =
   "You are a clinical AI assistant. Answer questions about the patient using the " +
   "Virtual File System tools available to you. Cite the files you read.";
 
+const ChatRequestSchema = z.object({
+  messages: z.array(z.unknown()),
+  chatId: z.string().min(1).optional(),
+  model: z
+    .object({ connectionId: z.string().min(1).max(200), model: z.string().min(1).max(200) })
+    .nullish(),
+});
+
 /**
- * Patient-scoped chat endpoint: `POST /api/patients/{patientId}/chat`.
- *
- * `patientId` comes from the route; the body carries the AI SDK `messages` and
- * the `chatId`, which is also the id of the engine session the tool calls are recorded
- * on. It opens an ephemeral engine MCP connection for the request, streams a
- * tool-using Claude response, and closes the MCP connection once the model is done.
- * The conversation is imported as that session twice per turn — up to the new user
- * message before the model runs, then with the reply once it completes — which is what
- * forms the patient's memories from it.
+ * `POST /api/patients/{patientId}/chat`: streams a tool-using reply over an MCP connection to the
+ * engine, opened for the request and closed once the model is done.
+ * - Runs on the body's `model` choice, or the default when its connection is gone.
+ * - Imports the conversation as session `chatId` before the model runs and again with the reply.
+ * - Answers 400 for a malformed body or no configured model, and 503 when the model settings
+ *   change during the request.
  */
 export const POST = defineRouteHandler(
-  async (driver, req: Request, { params }: { params: Promise<{ patientId: string }> }) => {
-    const { patientId: rawPatientId } = await params;
-    const patientId = decodeURIComponent(rawPatientId);
-    const { messages, chatId } = (await req.json()) as {
-      messages: ChatUIMessage[];
-      chatId?: string;
-    };
+  async (driver, req: Request, ctx: { params: Promise<{ patientId: string }> }) => {
+    // Read now: the stream ends after the tenant scope has closed.
+    const turn = startChatTurn(driver.getMetrics().sli, getCurrentTenantId());
+    try {
+      return await chat(driver, req, ctx, turn);
+    } catch (error) {
+      turn.end("errored");
+      throw error;
+    }
+  },
+);
 
-    // Connect to the engine MCP for this request. If it's unreachable, degrade
-    // gracefully to a tool-less chat rather than failing the whole request.
-    // Alongside, import the conversation up to the new user message: a session orders by
-    // write position, and each tool call is recorded on the session as it runs, so the user
-    // message must be stored first to sit before the tool calls it prompts.
-    const [mcp] = await Promise.all([
-      driver
-        .getContextEngineMcp()
-        .open({ patientId, sessionId: chatId })
-        .catch((): ContextEngineMcpSession | null => null),
-      chatId ? attempt(ingestSession(patientId, chatId, toSession(messages))) : null,
-    ]);
-    const tools: ContextEngineMcpTools = mcp?.tools ?? {};
+async function chat(
+  driver: Driver,
+  req: Request,
+  { params }: { params: Promise<{ patientId: string }> },
+  turn: ChatTurnMetrics,
+): Promise<Response> {
+  const { patientId: rawPatientId } = await params;
+  const patientId = decodeURIComponent(rawPatientId);
+  const body = ChatRequestSchema.safeParse(await req.json().catch(() => undefined));
+  const validated =
+    body.success && (await safeValidateUIMessages<ChatUIMessage>({ messages: body.data.messages }));
+  if (!body.success || !validated || !validated.success) {
+    turn.end("rejected");
+    return Response.json(
+      { code: "INVALID_ARGUMENT", message: "malformed chat request" },
+      { status: 400 },
+    );
+  }
+  const { chatId, model: choice } = body.data;
+  const messages = validated.data;
 
+  // Before the MCP connection opens, so a chat without a model leaves nothing open.
+  const models = await driver.getModels();
+  if (!models.success) {
+    turn.end("rejected");
+    return Response.json(models.error, { status: 400 });
+  }
+  const chosen = await driver.getChatModels().resolve(choice ?? undefined);
+  if (!chosen) {
+    turn.end("rejected");
+    return Response.json(
+      { code: "FAILED_PRECONDITION", message: "no model is configured for chat" },
+      { status: 400 },
+    );
+  }
+  let model: ReturnType<typeof models.data.languageModel>;
+  try {
+    model = models.data.languageModel("chat", {
+      connection: chosen.connectionId,
+      model: chosen.model,
+    });
+  } catch {
+    turn.end("rejected", SliOutcome.FAILED);
+    return Response.json(
+      { code: "UNAVAILABLE", message: "the model settings changed; try again" },
+      { status: 503 },
+    );
+  }
+  const providerOptions = chatProviderOptions(chosen.kind);
+
+  // Connect to the engine MCP for this request. If it's unreachable, degrade
+  // gracefully to a tool-less chat rather than failing the whole request.
+  // Alongside, import the conversation up to the new user message: a session orders by
+  // write position, and each tool call is recorded on the session as it runs, so the user
+  // message must be stored first to sit before the tool calls it prompts.
+  const [mcp] = await Promise.all([
+    driver
+      .getContextEngine()
+      .then(({ mcp }) => mcp.open({ patientId, sessionId: chatId }))
+      .catch((): ContextEngineMcpSession | null => null),
+    chatId ? attempt(ingestSession(patientId, chatId, toSession(messages))) : null,
+  ]);
+  const tools: ContextEngineMcpTools = mcp?.tools ?? {};
+  turn.setTools(mcp ? "available" : "unavailable");
+
+  // The stream callbacks close the MCP session; this closes it when the turn fails before them.
+  try {
     const result = streamText({
-      model: driver.getModels().languageModel("chat"),
+      model,
       system: mcp?.systemPrompt ?? FALLBACK_SYSTEM_PROMPT,
       messages: await convertToModelMessages(messages),
       tools,
       stopWhen: stepCountIs(8),
       abortSignal: req.signal,
       providerOptions: {
+        ...providerOptions,
         // Caches the prompt up to the latest message, so each step and turn rereads the
         // conversation so far from the cache instead of paying full input price for it.
-        anthropic: { cacheControl: { type: "ephemeral" } },
+        anthropic: { ...providerOptions.anthropic, cacheControl: { type: "ephemeral" } },
+      },
+      onChunk: ({ chunk }) => {
+        if (chunk.type === "text-delta") turn.firstToken();
       },
       onFinish: () => {
+        turn.end("completed");
         void mcp?.close();
       },
       onAbort: () => {
+        turn.end("aborted");
         void mcp?.close();
       },
       onError: () => {
+        turn.end("errored");
         void mcp?.close();
       },
     });
@@ -112,6 +189,23 @@ export const POST = defineRouteHandler(
         );
       },
     });
-    return createUIMessageStreamResponse({ stream });
-  },
-);
+    // Cancelling the response fires none of the callbacks above.
+    const reader = stream.getReader();
+    const tracked = new ReadableStream<UIMessageChunk>({
+      async pull(controller) {
+        const { done, value } = await reader.read();
+        if (done) controller.close();
+        else controller.enqueue(value);
+      },
+      cancel(reason) {
+        turn.end("aborted");
+        void mcp?.close();
+        return reader.cancel(reason);
+      },
+    });
+    return createUIMessageStreamResponse({ stream: tracked });
+  } catch (error) {
+    void mcp?.close();
+    throw error;
+  }
+}

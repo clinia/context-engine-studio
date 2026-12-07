@@ -17,7 +17,7 @@ Studio is a local starting point and a tool for poking at your own data. It is n
 
 - **Ingest a patient record** — drop a folder of FHIR, CDA, or document files and watch the engine resolve entities across them.
 - **Browse the virtual file system** — navigate the patient story as paths rather than as raw resources, and read each file as a **Narrative**, **Compact**, or **Structured** view.
-- **Chat over the record** — ask questions answered by a tool-using Claude agent that reads the VFS over MCP and cites the files it used.
+- **Chat over the record** — ask questions answered by a tool-using agent that reads the VFS over MCP and cites the files it used, on the Anthropic or OpenAI model you pick for each chat.
 - **Keep the thread** — chats are listed per patient and reopen where you left them, stored in an embedded Postgres database by default, or in a Postgres server you point it at.
 
 ## Prerequisites
@@ -28,7 +28,6 @@ Studio is a local starting point and a tool for poking at your own data. It is n
 | **pnpm 12+**                                  | The `packageManager` field pins the exact version; `corepack enable` will honour it.                                                                                                                       |
 | **A Clinia workspace**                        | Where your patient data actually lives. Created in the [Clinia Console](https://console.clinia.cloud).                                                                                                     |
 | **Workspace OAuth credentials, Read & Write** | Studio ingests data and creates patients, so read-only credentials will fail on those actions. See [Authentication and Credentials](https://docs.clinia.com/docs/platform/authentication-and-credentials). |
-| **An Anthropic API key**                      | The chat assistant calls Claude directly from Studio's server. Needs access to `claude-opus-4-8`.                                                                                                          |
 
 ## Quickstart
 
@@ -44,7 +43,6 @@ cat > .env.local <<'EOF'
 CLINIA_CONTEXT_ENGINE_API_URL=https://<workspace-id>.w.clinia.cloud
 CLINIA_CONTEXT_ENGINE_OAUTH_CLIENT_ID=<your-client-id>
 CLINIA_CONTEXT_ENGINE_OAUTH_CLIENT_SECRET=<your-client-secret>
-ANTHROPIC_API_KEY=<your-anthropic-api-key>
 EOF
 ```
 
@@ -59,6 +57,17 @@ Studio creates and migrates its local chat database when it starts.
 
 Open <http://localhost:3000>. With no patients in the workspace yet, Studio sends you straight to onboarding to create your first one.
 
+## Models
+
+**Settings → Models** (`/settings/models`), opened from **Settings** at the bottom of the sidebar, manages the providers the chat can use. Only the chat needs one; Anthropic and OpenAI are supported.
+
+- **Connections**: a provider and its API key. Studio encrypts the key with `STUDIO_SECRET_KEY` before storing it and never sends it back to the browser; the page shows only its last four characters. Leave the key empty when editing to keep it.
+- **Test**: makes a one-token call with one tool attached, since the chat needs tool calling, and shows whether it passed.
+
+A connection whose key no longer opens with the secret key is marked **Re-enter key**.
+
+Each chat has a model picker in its header, listing every connection's models as the provider reports them. A chat keeps the model it was given, and a new chat starts on the last model picked. The first connection you add sets the starting model; deleting that connection moves new chats to another one.
+
 ## Configuration
 
 Every variable is read server-side; none are exposed to the browser.
@@ -70,15 +79,29 @@ Every variable is read server-side; none are exposed to the browser.
 | `CLINIA_CONTEXT_ENGINE_API_URL`             | Base URL of your workspace, e.g. `https://<workspace-id>.w.clinia.cloud`. Studio derives the MCP endpoint the chat assistant uses by appending `/mcp`. |
 | `CLINIA_CONTEXT_ENGINE_OAUTH_CLIENT_ID`     | OAuth client ID from the Console.                                                                                                                      |
 | `CLINIA_CONTEXT_ENGINE_OAUTH_CLIENT_SECRET` | OAuth client secret. Shown once at creation and never retrievable — if lost, delete the credential and make a new one.                                 |
-| `ANTHROPIC_API_KEY`                         | Anthropic API key used by the chat assistant.                                                                                                          |
 
-Every Clinia workspace is secured, so all four variables above are required and the app fails at startup without them. Clinia's authorization server is the default; nothing else needs configuring for a hosted workspace.
+Every Clinia workspace is secured, so all three variables above are required and the app fails at startup without them. Clinia's authorization server is the default; nothing else needs configuring for a hosted workspace.
 
 ### Optional
 
-| Variable              | Default                  | Description                                                                                                                                                                                                                                                                                                             |
-| --------------------- | ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `STUDIO_DATABASE_URL` | `file:./.data/studio-db` | Database holding chat history for the sidebar and reopening. `file:<path>` opens an embedded [PGlite](https://pglite.dev) database, used by one process at a time; `postgres://…` connects to a Postgres server. Studio migrates a PGlite database when it starts; migrate a Postgres one with `pnpm cli deps migrate`. |
+| Variable                     | Default                  | Description                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| ---------------------------- | ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `STUDIO_DATABASE_URL`        | `file:./.data/studio-db` | Database holding chat history for the sidebar and reopening. `file:<path>` opens an embedded [PGlite](https://pglite.dev) database, used by one process at a time; `postgres://…` connects to a Postgres server. Studio migrates a PGlite database when it starts; migrate a Postgres one with `pnpm cli deps migrate`.                                                                                                                                               |
+| `STUDIO_SECRET_KEY`          | generated with PGlite    | Base64 of 32 random bytes (`pnpm cli secrets generate-key`), the key that encrypts the secrets Studio stores, such as model API keys. Required when `STUDIO_DATABASE_URL` is a Postgres server, and the same on every Studio process that shares it. With PGlite and no key set, Studio generates `secret.key` beside the database and reuses it. A lost key leaves stored secrets unreadable; to change it, see [Rotating the secret key](#rotating-the-secret-key). |
+| `STUDIO_SECRET_KEY_PREVIOUS` | none                     | Comma-separated keys being retired. Secrets sealed with them still open, and Studio seals them again with `STUDIO_SECRET_KEY` when it starts.                                                                                                                                                                                                                                                                                                                         |
+
+### Telemetry
+
+Studio exports traces, metrics and logs over OpenTelemetry (OTLP/HTTP) when `OTEL_EXPORTER_OTLP_ENDPOINT` is set, and exports nothing without it; it then writes its logs to stdout as JSON lines. The exporters read the standard `OTEL_EXPORTER_OTLP_*` variables, such as `OTEL_EXPORTER_OTLP_HEADERS` for an API key, and `OTEL_RESOURCE_ATTRIBUTES`. Every signal carries `service.name` = `Clinia Context Engine Studio`. No signal carries an access token, a refresh token, an authorization code or a cookie value. Trace spans carry request paths, which include patient ids, and the workspace's `tenant.id`; metrics carry no patient or user id. With export on, logs go to OTLP only, not to stdout, and carry `audience` = `application`.
+
+### Rotating the secret key
+
+1. Generate a key with `pnpm cli secrets generate-key`.
+2. Set it as `STUDIO_SECRET_KEY`, and move the old key to `STUDIO_SECRET_KEY_PREVIOUS`. With PGlite and no key set, the old key is the content of `secret.key` beside the database.
+3. Restart Studio. It seals every stored secret again with the new key and logs how many it sealed. `pnpm cli secrets rotate` does the same without a restart.
+4. Remove `STUDIO_SECRET_KEY_PREVIOUS`.
+
+With several Studio processes, give every process the new key in `STUDIO_SECRET_KEY_PREVIOUS` first, then make it the current key: a process that does not know the new key cannot read secrets another has sealed with it.
 
 ## Try it with synthetic data
 

@@ -30,7 +30,7 @@ export type CdaDocument = { xml: string };
  */
 export const ingestFhirR4 = defineAction(
   async (driver, patientId: string, resource: IngestFhirBody): Promise<Result<Ingestion>> => {
-    const client = driver.getContextEngineClient();
+    const { client } = await driver.getContextEngine();
     const { data, error } = await client.http.POST("/v1/patients/{patientId}/ingestions/fhir/r4", {
       params: { path: { patientId } },
       body: resource,
@@ -45,7 +45,7 @@ export const ingestFhirR4 = defineAction(
  */
 export const ingestCdaR2 = defineAction(
   async (driver, patientId: string, document: CdaDocument): Promise<Result<Ingestion>> => {
-    const client = driver.getContextEngineClient();
+    const { client } = await driver.getContextEngine();
     const { data, error } = await client.http.POST("/v1/patients/{patientId}/ingestions/cda/r2", {
       params: { path: { patientId } },
       body: document.xml,
@@ -78,7 +78,7 @@ export type IngestFileOutcome =
  */
 export const ingestFile = defineAction(
   async (driver, patientId: string, file: File): Promise<Result<IngestFileOutcome>> => {
-    const client = driver.getContextEngineClient();
+    const { client } = await driver.getContextEngine();
     const { data, error, response } = await client.ingest.ingestFiles(patientId, {
       files: [file],
     });
@@ -109,7 +109,7 @@ export const ingestSession = defineAction(
     sessionId: string,
     messages: IngestSessionsMessage[],
   ): Promise<Result<Ingestion>> => {
-    const client = driver.getContextEngineClient();
+    const { client } = await driver.getContextEngine();
     const { data, error } = await client.http.POST("/v1/patients/{patientId}/ingestions/sessions", {
       params: { path: { patientId } },
       body: { sessions: [{ sessionId, messages }] },
@@ -137,7 +137,7 @@ export type IngestionQuery = {
 /** A page of a patient's submissions, newest first unless `order` says otherwise. */
 export const listIngestions = defineAction(
   async (driver, patientId: string, query: IngestionQuery = {}): Promise<Result<IngestionList>> => {
-    const client = driver.getContextEngineClient();
+    const { client } = await driver.getContextEngine();
     const { data, error } = await client.http.GET("/v1/patients/{patientId}/ingestions", {
       params: {
         path: { patientId },

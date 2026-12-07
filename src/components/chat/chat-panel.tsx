@@ -4,18 +4,35 @@ import * as React from "react";
 import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport } from "ai";
 import { useTranslations } from "next-intl";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
 
 import { ChatMessage, MessageRow, sumUsage, TokenUsage } from "@/components/chat/chat-message";
+import { ChatModelPicker } from "@/components/chat/chat-model-picker";
 import { Composer } from "@/components/chat/composer";
 import { ToolInspectorProvider } from "@/components/chat/tool-inspector";
 import { NavActions } from "@/components/nav-actions";
 import { PageHeader } from "@/components/page-header";
+import { PatientBreadcrumb } from "@/components/patient-breadcrumb";
+import { settingsHref } from "@/components/settings/settings-sidebar";
 import { saveChat } from "@/lib/chat/actions";
 import { emitChatsChanged } from "@/lib/chat/events";
 import type { ChatUIMessage } from "@/lib/chat-types";
+import { listChatModels } from "@/lib/models/actions";
+import type { ChatModelChoice, ChatModelOptions } from "@/lib/models/types";
 import { WandStarsIcon } from "@/components/ui/icons/wand-stars";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { buttonVariants } from "@/components/ui/button";
+import {
+  Empty,
+  EmptyContent,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from "@/components/ui/empty";
 import { ErrorIcon } from "@/components/ui/icons/error";
+import { SmartToyIcon } from "@/components/ui/icons/smart-toy";
 
 type ChatPanelProps = {
   /** Patient that scopes the chat endpoint and the MCP tools. */
@@ -24,6 +41,8 @@ type ChatPanelProps = {
   chatId: string;
   /** Transcript loaded from the persisted chat (empty for a fresh chat). */
   initialMessages: ChatUIMessage[];
+  /** The chat's stored model; null starts it on the default for new chats. */
+  initialModel: ChatModelChoice | null;
 };
 
 /** Three pulsing dots, shown while the assistant turn is still forming. */
@@ -41,9 +60,12 @@ function TypingDots() {
   );
 }
 
-export function ChatPanel({ patientId, chatId, initialMessages }: ChatPanelProps) {
+export function ChatPanel({ patientId, chatId, initialMessages, initialModel }: ChatPanelProps) {
   const t = useTranslations("chat");
   const [input, setInput] = React.useState("");
+  const [model, setModel] = React.useState(initialModel);
+  const [modelOptions, setModelOptions] = React.useState<ChatModelOptions | null>(null);
+  const setUpModelHref = settingsHref("/settings/models", usePathname());
   const bottomRef = React.useRef<HTMLDivElement>(null);
   const scrollRef = React.useRef<HTMLDivElement>(null);
   // Whether the viewport is pinned to the bottom; drives whether we auto-follow.
@@ -65,6 +87,20 @@ export function ChatPanel({ patientId, chatId, initialMessages }: ChatPanelProps
   });
 
   const isBusy = status === "submitted" || status === "streaming";
+  const noConnection = modelOptions?.connections.length === 0;
+
+  React.useEffect(() => {
+    let cancelled = false;
+    void listChatModels().then((result) => {
+      if (cancelled || !result.ok) return;
+      setModelOptions(result.data);
+      const { defaultChoice } = result.data;
+      if (defaultChoice) setModel((current) => current ?? defaultChoice);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   // Persist the transcript to the studio-local chat store on the two status
   // transitions that bound a turn:
@@ -84,11 +120,11 @@ export function ChatPanel({ patientId, chatId, initialMessages }: ChatPanelProps
     const turnStarted = !wasBusy && isBusyNow;
     const turnEnded = wasBusy && status === "ready";
     if ((turnStarted || turnEnded) && messages.length > 0) {
-      void saveChat(patientId, chatId, messages).then((result) => {
+      void saveChat(patientId, chatId, messages, model ?? undefined).then((result) => {
         if (result.ok) emitChatsChanged();
       });
     }
-  }, [status, messages, patientId, chatId]);
+  }, [status, messages, patientId, chatId, model]);
 
   const usage = sumUsage(messages.flatMap((message) => message.metadata?.steps ?? []));
   const turns = messages.reduce((count, message) => count + (message.role === "user" ? 1 : 0), 0);
@@ -111,9 +147,9 @@ export function ChatPanel({ patientId, chatId, initialMessages }: ChatPanelProps
 
   const handleSubmit = () => {
     const text = input.trim();
-    if (!text || isBusy) return;
+    if (!text || isBusy || noConnection) return;
     setInput("");
-    void sendMessage({ text });
+    void sendMessage({ text }, { body: { model } });
   };
 
   const stats =
@@ -133,10 +169,16 @@ export function ChatPanel({ patientId, chatId, initialMessages }: ChatPanelProps
     <ToolInspectorProvider>
       <div className="flex h-full min-w-0 flex-1 flex-col">
         <PageHeader
+          breadcrumb={<PatientBreadcrumb />}
           actions={
             <>
               {stats}
-
+              <ChatModelPicker
+                options={modelOptions}
+                value={model}
+                onChange={setModel}
+                disabled={isBusy}
+              />
               <NavActions />
             </>
           }
@@ -144,7 +186,22 @@ export function ChatPanel({ patientId, chatId, initialMessages }: ChatPanelProps
 
         <div ref={scrollRef} onScroll={handleScroll} className="flex-1 overflow-y-auto">
           <div className="mx-auto w-full max-w-3xl px-6 py-8">
-            {messages.length === 0 ? (
+            {messages.length === 0 && noConnection ? (
+              <Empty className="pt-10">
+                <EmptyHeader>
+                  <EmptyMedia variant="icon">
+                    <SmartToyIcon />
+                  </EmptyMedia>
+                  <EmptyTitle>{t("noConnectionTitle")}</EmptyTitle>
+                  <EmptyDescription>{t("noConnectionDescription")}</EmptyDescription>
+                </EmptyHeader>
+                <EmptyContent>
+                  <Link href={setUpModelHref} className={buttonVariants()}>
+                    {t("noModelAction")}
+                  </Link>
+                </EmptyContent>
+              </Empty>
+            ) : messages.length === 0 ? (
               <div className="pt-10">
                 <p className="mb-2 font-mono text-eyebrow-s font-medium tracking-widest text-muted-foreground uppercase">
                   {"// sandbox"}
@@ -169,7 +226,17 @@ export function ChatPanel({ patientId, chatId, initialMessages }: ChatPanelProps
               </MessageRow>
             ) : null}
 
-            {error ? (
+            {(error && isNoModelError(error)) || (noConnection && messages.length > 0) ? (
+              <Alert role="note" className="my-4">
+                <ErrorIcon />
+                <AlertDescription>
+                  {t("noModel")}{" "}
+                  <Link href={setUpModelHref} className="underline underline-offset-4">
+                    {t("noModelAction")}
+                  </Link>
+                </AlertDescription>
+              </Alert>
+            ) : error ? (
               <Alert variant="destructive" role="note" className="my-4">
                 <ErrorIcon />
                 <AlertDescription>{t("error")}</AlertDescription>
@@ -186,8 +253,18 @@ export function ChatPanel({ patientId, chatId, initialMessages }: ChatPanelProps
           onSubmit={handleSubmit}
           onStop={stop}
           isBusy={isBusy}
+          disabledReason={noConnection ? t("noConnectionPlaceholder") : undefined}
         />
       </div>
     </ToolInspectorProvider>
   );
+}
+
+/** Whether the chat route refused the message because no model is configured for chat. */
+function isNoModelError(error: Error): boolean {
+  try {
+    return (JSON.parse(error.message) as { code?: unknown }).code === "FAILED_PRECONDITION";
+  } catch {
+    return false;
+  }
 }

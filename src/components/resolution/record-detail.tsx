@@ -1,7 +1,7 @@
 "use client";
 
 import { Badge } from "@/components/ui/badge";
-import type { ExtractedRecord } from "@/lib/context-engine-client/actions";
+import type { ExtractedRecord } from "@/lib/context-engine-client/graph-to-extracted-record";
 
 /** Extracted records keyed by id, as far as they could be read. */
 export type Records = Record<string, ExtractedRecord>;

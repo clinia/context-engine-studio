@@ -1,8 +1,10 @@
 import type { Metadata } from "next";
 
 import { NextIntlClientProvider } from "next-intl";
+import { Suspense } from "react";
 
 import { Toaster } from "@/components/ui/sonner";
+import { WorkspaceGate } from "@/components/workspace-gate";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -36,7 +38,9 @@ export default function RootLayout({
     <html lang="en" className="h-full antialiased">
       <body className="min-h-full">
         <NextIntlClientProvider>
-          {children}
+          <Suspense>
+            <WorkspaceGate>{children}</WorkspaceGate>
+          </Suspense>
           {/* At the root so a toast raised just before a navigation outlives it. */}
           <Toaster closeButton />
         </NextIntlClientProvider>

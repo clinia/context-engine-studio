@@ -4,7 +4,12 @@ import { FactsTable } from "@/components/resolution/facts-table";
 import type { ResolvedFact } from "@/lib/context-engine-client/actions";
 import { renderHtml } from "@/test/render";
 
-const fact = (id: string, display: string, type: string, members: number): ResolvedFact => ({
+const fact = (
+  id: string,
+  display: string,
+  type: ResolvedFact["type"],
+  members: number,
+): ResolvedFact => ({
   id,
   display,
   type,

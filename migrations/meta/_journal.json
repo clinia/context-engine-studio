@@ -8,6 +8,27 @@
       "when": 1794401324757,
       "tag": "0000_funny_sleepwalker",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1795461646132,
+      "tag": "0001_model_registry",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1795471078276,
+      "tag": "0002_model_settings",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1795625754605,
+      "tag": "0003_model_registry_tenants",
+      "breakpoints": true
     }
   ]
 }

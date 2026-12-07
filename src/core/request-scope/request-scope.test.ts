@@ -1,7 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
 import { runInRequestScope, type RequestScopeResolver } from "./request-scope";
-import { getCurrentTenantId, tryGetCurrentTenant } from "@clinia/tenancy";
-import { getCurrentUser, tryGetCurrentUser } from "@/core/user-scope";
+import {
+  getCurrentTenantId,
+  tryGetCurrentTenant,
+  getCurrentUser,
+  tryGetCurrentUser,
+} from "@/core/scope";
 
 const resolverFor = (tenantId: string, userId: string) => {
   const resolve = vi.fn(async () => ({ tenant: { id: tenantId }, user: { id: userId } }));

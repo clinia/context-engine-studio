@@ -284,7 +284,7 @@ export function FactDetailPanel({
             ) : reasoning.links.length === 0 ? (
               <p className="text-sm text-muted-foreground">{t("detailNoDecisionsFound")}</p>
             ) : (
-              <VerdictCard reasoning={reasoning} count={members.length} />
+              <VerdictCard reasoning={reasoning} count={members.length} type={fact.type} />
             ))}
           {decisions?.truncated && (
             <p className="text-xs text-muted-foreground">
@@ -313,7 +313,7 @@ export function FactDetailPanel({
                   label={t("reasoning.linksTitle")}
                   meta={t("reasoning.linksMeta", { count: reasoning.links.length })}
                 >
-                  <RecordLinks reasoning={reasoning} records={records} />
+                  <RecordLinks reasoning={reasoning} records={records} type={fact.type} />
                 </DetailRow>
                 <DetailRow label={t("reasoning.fieldsTitle")}>
                   <FieldsByCheck

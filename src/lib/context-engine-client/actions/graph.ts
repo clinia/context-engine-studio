@@ -2,12 +2,11 @@
 
 import { defineAction } from "@/core/request-scope";
 import { MAX_GRAPH_PER_PAGE } from "@/lib/context-engine-client/graph-limits";
-import type {
-  Coding,
-  DecisionEdgePayload,
-  FieldVerdict,
-  SourceReference,
-} from "@/lib/context-engine-client/graph-payloads";
+import type { DecisionEdgePayload, FieldVerdict } from "@/lib/context-engine-client/graph-payloads";
+import {
+  toExtractedRecord,
+  type ExtractedRecord,
+} from "@/lib/context-engine-client/graph-to-extracted-record";
 import { err, errorMessage, ok, type Result } from "@/lib/result";
 import type { ContextEngineClient, Edge, ResolutionDecisionEdge } from "@clinia/context-engine-js";
 
@@ -56,7 +55,7 @@ export type ResolutionImpact = {
 
 export const readResolutionImpact = defineAction(
   async (driver, patientId: string): Promise<Result<ResolutionImpact>> => {
-    const client = driver.getContextEngineClient();
+    const { client } = await driver.getContextEngine();
     const [extracted, facts, merges, rejects] = await Promise.all([
       countNodes(client, patientId, "extracted_fact"),
       countNodes(client, patientId, "fact"),
@@ -81,7 +80,7 @@ export const readResolutionImpact = defineAction(
 /** A resolved fact, the records it absorbed, and how they voted on each field. */
 export type ResolvedFact = {
   id: string;
-  type: string;
+  type: FactNodeType;
   display: string;
   /** Ids of the `extracted_fact` nodes the fact absorbed. */
   memberIds: string[];
@@ -102,7 +101,7 @@ export const listResolvedFacts = defineAction(
     patientId: string,
     query: { page?: number; perPage?: number } = {},
   ): Promise<Result<ResolvedFactPage>> => {
-    const client = driver.getContextEngineClient();
+    const { client } = await driver.getContextEngine();
     const { data, error } = await client.graph.queryFactNodes(patientId, {
       page: query.page ?? 0,
       perPage: query.perPage ?? 50,
@@ -111,8 +110,7 @@ export const listResolvedFacts = defineAction(
     if (!data) return err("No data returned from the Context Engine API.");
 
     return ok({
-      // TODO(CCE-1989): drop once laboratory is finalized and able to be rendered in the studio.
-      facts: data.data.map(toResolvedFact).filter((fact) => fact !== null),
+      facts: data.data.map(toResolvedFact),
       total: data.meta.total,
     });
   },
@@ -124,10 +122,7 @@ type FactNode = NonNullable<
 
 export type FactNodeType = FactNode["payload"]["type"];
 
-/** Null for a laboratory fact, which the studio skips for now. */
-function toResolvedFact({ id, payload }: FactNode): ResolvedFact | null {
-  // TODO(CCE-1989): drop once laboratory is finalized and able to be rendered in the studio.
-  if (payload.type === "laboratory") return null;
+function toResolvedFact({ id, payload }: FactNode): ResolvedFact {
   // `fieldVerdicts` keys are field names on the payload's own variant.
   const fields: Record<string, unknown> = payload;
   return {
@@ -145,7 +140,7 @@ function toResolvedFact({ id, payload }: FactNode): ResolvedFact | null {
 /** One resolved fact by id. Null when the patient has no such fact. */
 export const readResolvedFact = defineAction(
   async (driver, patientId: string, factId: string): Promise<Result<ResolvedFact | null>> => {
-    const client = driver.getContextEngineClient();
+    const { client } = await driver.getContextEngine();
     const { data, error } = await client.graph.queryFactNodes(patientId, {
       page: 0,
       perPage: 1,
@@ -193,7 +188,7 @@ const MAX_RECORDS_READ = 500;
  */
 export const readFactDecisions = defineAction(
   async (driver, patientId: string, memberIds: string[]): Promise<Result<FactDecisions>> => {
-    const client = driver.getContextEngineClient();
+    const { client } = await driver.getContextEngine();
     const members = [...new Set(memberIds)];
     const probed = members.slice(0, MAX_PROBED_MEMBERS);
     const inCluster = new Set(members);
@@ -235,18 +230,6 @@ export const readFactDecisions = defineAction(
   },
 );
 
-/** One extracted record, with the codes an exact-code merge compared. */
-export type ExtractedRecord = {
-  id: string;
-  display: string;
-  type: string;
-  status: string | null;
-  codes: Coding[];
-  /** An instant, a range, or `null` — whichever the record dated itself with. */
-  when: { start: string | null; end: string | null } | null;
-  source: SourceReference;
-};
-
 /** The extracted records behind a set of ids, keyed by id, in one query. Unreadable ids are left out. */
 export const readExtractedFacts = defineAction(
   async (
@@ -254,7 +237,7 @@ export const readExtractedFacts = defineAction(
     patientId: string,
     ids: string[],
   ): Promise<Result<Record<string, ExtractedRecord>>> => {
-    const client = driver.getContextEngineClient();
+    const { client } = await driver.getContextEngine();
     const unique = [...new Set(ids)].slice(0, MAX_RECORDS_READ);
     if (unique.length === 0) return ok({});
 
@@ -266,25 +249,7 @@ export const readExtractedFacts = defineAction(
     if (error) return err(errorMessage(error));
 
     const records: Record<string, ExtractedRecord> = {};
-    for (const { id, payload } of data?.data ?? []) {
-      // TODO(CCE-1989): drop once laboratory is finalized and rendered in the studio.
-      if (payload.type === "laboratory") continue;
-      const date = "date" in payload && typeof payload.date === "string" ? payload.date : undefined;
-      const period = "effectivePeriod" in payload ? payload.effectivePeriod : undefined;
-      records[id] = {
-        id,
-        display: payload.display,
-        type: payload.type,
-        status: "status" in payload ? (payload.status ?? null) : null,
-        codes: payload.codes ?? [],
-        when: date
-          ? { start: date, end: null }
-          : period
-            ? { start: period.start ?? null, end: period.end ?? null }
-            : null,
-        source: payload.source,
-      };
-    }
+    for (const { id, payload } of data?.data ?? []) records[id] = toExtractedRecord(id, payload);
 
     return ok(records);
   },

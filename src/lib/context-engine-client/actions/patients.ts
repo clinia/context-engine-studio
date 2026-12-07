@@ -11,17 +11,23 @@ export type PatientListItem = PatientList["data"][number];
 const MAX_PATIENTS_PER_PAGE = 1000;
 
 /**
- * Loads the patients currently registered in the Context Engine API.
+ * Loads the patients registered in the Context Engine; fails when the engine cannot be reached,
+ * such as without a workspace token.
  *
  * The patient switcher shows every patient at once, so this asks for the largest
  * page the endpoint allows rather than paging
  */
-export const listPatients = defineAction(async (driver): Promise<PatientListItem[]> => {
-  const client = driver.getContextEngineClient();
-  const { data } = await client.http.GET("/v1/patients", {
-    params: { query: { page: 0, perPage: MAX_PATIENTS_PER_PAGE } },
-  });
-  return data?.data ?? [];
+export const listPatients = defineAction(async (driver): Promise<Result<PatientListItem[]>> => {
+  try {
+    const { client } = await driver.getContextEngine();
+    const { data, error } = await client.http.GET("/v1/patients", {
+      params: { query: { page: 0, perPage: MAX_PATIENTS_PER_PAGE } },
+    });
+    if (error) return err(errorMessage(error));
+    return ok(data?.data ?? []);
+  } catch (error) {
+    return err(errorMessage(error));
+  }
 });
 
 /**
@@ -30,7 +36,7 @@ export const listPatients = defineAction(async (driver): Promise<PatientListItem
  */
 export const upsertPatient = defineAction(
   async (driver, patientId: string): Promise<Result<Patient>> => {
-    const client = driver.getContextEngineClient();
+    const { client } = await driver.getContextEngine();
     const { data, error } = await client.http.PUT("/v1/patients/{patientId}", {
       params: { path: { patientId } },
     });
@@ -45,7 +51,7 @@ export const upsertPatient = defineAction(
  */
 export const deletePatient = defineAction(
   async (driver, patientId: string): Promise<Result<true>> => {
-    const client = driver.getContextEngineClient();
+    const { client } = await driver.getContextEngine();
     const { error } = await client.http.DELETE("/v1/patients/{patientId}", {
       params: { path: { patientId } },
     });

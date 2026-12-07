@@ -9,6 +9,7 @@ import {
   isExactStep,
   scoreOf,
   STEPS,
+  stepKey,
   type MergeLink,
   type MergeReasoning,
   type Step,
@@ -17,6 +18,7 @@ import { formatCodeSystem, SourceTag, type Records } from "@/components/resoluti
 import { ResolutionLevelBadge } from "@/components/resolution/resolution-badges";
 import { useExplainRule } from "@/components/resolution/rule-explanation";
 import { Badge } from "@/components/ui/badge";
+import type { FactNodeType } from "@/lib/context-engine-client/actions";
 import type { FieldVerdict } from "@/lib/context-engine-client/graph-payloads";
 import { formatFieldValue, percent } from "@/lib/resolution/format";
 import { RESOLUTION_LEVELS } from "@/lib/resolution/levels";
@@ -49,7 +51,15 @@ function stepsUsed(reasoning: MergeReasoning): Step[] {
  * - Matches on a rule outside the ladder are counted as judged, as other checks.
  * - Renders nothing when no merge links the records; the card's unlinked line says it instead.
  */
-function Verdict({ reasoning, count }: { reasoning: MergeReasoning; count: number }) {
+function Verdict({
+  reasoning,
+  count,
+  type,
+}: {
+  reasoning: MergeReasoning;
+  count: number;
+  type: FactNodeType;
+}) {
   const t = useTranslations("resolution.reasoning");
   const format = useFormatter();
   const used = stepsUsed(reasoning);
@@ -72,14 +82,16 @@ function Verdict({ reasoning, count }: { reasoning: MergeReasoning; count: numbe
                 code: `${formatCodeSystem(sharedCode.system)} ${sharedCode.code}`,
                 mono,
               })
-            : t(`stepExact.${step}`)}
+            : t(`stepExact.${stepKey(step, type)}`)}
         </React.Fragment>
       )),
       { type: "disjunction" },
     );
   const checks = format.list(
     [
-      ...judgedSteps.map((step) => t(`stepJoined.${step}`, { count: reasoning.byStep[step] })),
+      ...judgedSteps.map((step) =>
+        t(`stepJoined.${stepKey(step, type)}`, { count: reasoning.byStep[step] }),
+      ),
       ...(otherCount > 0 ? [t("stepJoined.other", { count: otherCount })] : []),
     ],
     { type: "conjunction" },
@@ -164,9 +176,18 @@ function StepLadder({ reasoning }: { reasoning: MergeReasoning }) {
 
 /**
  * The plain answer to "why is this one fact": a sentence, the checks each record joined
- * on, and how strong those links were.
+ * on, and how strong those links were. `type` is the fact's type, which names what an
+ * identity match compared.
  */
-export function VerdictCard({ reasoning, count }: { reasoning: MergeReasoning; count: number }) {
+export function VerdictCard({
+  reasoning,
+  count,
+  type,
+}: {
+  reasoning: MergeReasoning;
+  count: number;
+  type: FactNodeType;
+}) {
   const t = useTranslations("resolution.reasoning");
   const levels = RESOLUTION_LEVELS.filter((level) => reasoning.levels[level]);
 
@@ -177,7 +198,7 @@ export function VerdictCard({ reasoning, count }: { reasoning: MergeReasoning; c
         isModelHeavy(reasoning) ? "border-caution" : "border-border",
       )}
     >
-      <Verdict reasoning={reasoning} count={count} />
+      <Verdict reasoning={reasoning} count={count} type={type} />
       {reasoning.links.length > 0 && <StepLadder reasoning={reasoning} />}
       {levels.some((level) => level !== "confirmed") && (
         <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">

@@ -1,5 +1,7 @@
 import type { ChatUIMessage } from "@/lib/chat-types";
 import {
+  bigint,
+  customType,
   foreignKey,
   index,
   integer,
@@ -19,6 +21,8 @@ import {
  * - `chatId` is the engine session id, a UUID minted client-side and carried in the
  *   URL (`/patients/{patientId}/chat/{chatId}`); unique per owner, not globally.
  * - `userId` is the token `sub`, with no foreign key: the studio keeps no user table.
+ * - `modelConnectionId` and `modelName` are the model chosen for the chat. No foreign key: a choice
+ *   whose connection is gone reads as no choice.
  */
 export const chatsTable = pgTable(
   "chats",
@@ -28,6 +32,8 @@ export const chatsTable = pgTable(
     chatId: text("chat_id").notNull(),
     patientId: text("patient_id").notNull(),
     title: text("title").notNull(),
+    modelConnectionId: text("model_connection_id"),
+    modelName: text("model_name"),
     createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).notNull(),
     updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" }).notNull(),
   },
@@ -76,3 +82,67 @@ export const messagesTable = pgTable(
     }).onDelete("cascade"),
   ],
 );
+
+const bytea = customType<{ data: Buffer; driverData: Buffer | Uint8Array }>({
+  dataType: () => "bytea",
+  fromDriver: (value) => Buffer.from(value),
+});
+
+/**
+ * One row per model connection, owned by one tenant.
+ * - `modelConnectionId` is chosen by whoever creates the connection, unique per tenant.
+ * - `sealedSettings` holds the connection's whole settings, secrets included, encrypted. `kind`
+ *   and `label` stay readable for listing.
+ * - `lastTest*` record the latest connection test: `lastTestStatus` is `ok`, `failed` or `untested`,
+ *   and `lastTestReason` a code for why it failed.
+ */
+export const modelConnectionsTable = pgTable(
+  "model_connections",
+  {
+    tenantId: text("tenant_id").notNull(),
+    modelConnectionId: text("model_connection_id").notNull(),
+    kind: text("kind").notNull(),
+    label: text("label").notNull(),
+    sealedSettings: bytea("sealed_settings").notNull(),
+    lastTestStatus: text("last_test_status").notNull().default("untested"),
+    lastTestReason: text("last_test_reason"),
+    lastTestedAt: timestamp("last_tested_at", { withTimezone: true, mode: "date" }),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" }).notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.tenantId, table.modelConnectionId] })],
+);
+
+/**
+ * One row per tenant and role, naming the tenant's connection and model the role uses.
+ * - `modelRoleId` is the role's name, such as `chat`.
+ * - A connection a role uses cannot be deleted.
+ */
+export const modelRolesTable = pgTable(
+  "model_roles",
+  {
+    tenantId: text("tenant_id").notNull(),
+    modelRoleId: text("model_role_id").notNull(),
+    modelConnectionId: text("model_connection_id").notNull(),
+    modelName: text("model_name").notNull(),
+    settings: jsonb("settings").$type<Record<string, unknown>>().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" }).notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.tenantId, table.modelRoleId] }),
+    foreignKey({
+      name: "model_roles_connection_fk",
+      columns: [table.tenantId, table.modelConnectionId],
+      foreignColumns: [modelConnectionsTable.tenantId, modelConnectionsTable.modelConnectionId],
+    }).onDelete("restrict"),
+  ],
+);
+
+/**
+ * One row per tenant, whose `revision` every write to the tenant's model rows increments.
+ * - Absent until the tenant's first write.
+ */
+export const modelRegistryRevisionsTable = pgTable("model_registry_revisions", {
+  tenantId: text("tenant_id").primaryKey(),
+  revision: bigint("revision", { mode: "number" }).notNull(),
+});

@@ -4,7 +4,8 @@
  *
  * Run `pnpm build` first, then `pnpm screenshots <out-dir>`. It starts two servers from the
  * build on their own ports with a throwaway chat database: one against the workspace in
- * `.env.local`, and one against a local stub that has no patients, for the onboarding screen.
+ * `.env.local`, and one against a local stub that has no patients and no model, for the onboarding
+ * and models screens.
  * It only reads from the workspace: dialogs that would write are opened, never submitted.
  *
  * Writes `<out-dir>/<width>/<state>.png`, `overflow.json`, `axe.json` and `errors.json`.
@@ -49,12 +50,13 @@ function openSwitcher(page: Page) {
 }
 
 const STATES: State[] = [
+  { name: "home", path: "/" },
+  { name: "patients", path: "/patients" },
   { name: "patient", path: patientPath },
-  { name: "switcher", path: patientPath, sidebar: true, act: openSwitcher },
+  { name: "switcher", path: patientPath, act: openSwitcher },
   {
     name: "create-patient",
     path: patientPath,
-    sidebar: true,
     act: async (page) => {
       await openSwitcher(page);
       await page.getByText("Create patient").click();
@@ -120,6 +122,13 @@ const STATES: State[] = [
   { name: "chat", path: `${patientPath}/chat/${CHAT_ID}` },
   { name: "not-found", path: "/patients/no-such-patient-shots" },
   { name: "onboarding", path: "/onboarding", server: "onboarding" },
+  { name: "models-empty", path: "/settings/models", server: "onboarding" },
+  {
+    name: "models-add",
+    path: "/settings/models",
+    server: "onboarding",
+    act: (page) => page.getByRole("button", { name: "Add connection" }).click(),
+  },
 ];
 
 /** A Context Engine stand-in with no patients, so `/onboarding` renders instead of redirecting. */

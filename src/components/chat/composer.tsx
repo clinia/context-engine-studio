@@ -16,10 +16,19 @@ type ComposerProps = {
   onStop: () => void;
   /** True while a response is streaming; swaps send for a stop button. */
   isBusy: boolean;
+  /** Shown as the placeholder when set; disables typing and sending. */
+  disabledReason?: string;
 };
 
 /** Auto-resizing textarea + send/stop control with `Enter` to send. */
-export function Composer({ value, onChange, onSubmit, onStop, isBusy }: ComposerProps) {
+export function Composer({
+  value,
+  onChange,
+  onSubmit,
+  onStop,
+  isBusy,
+  disabledReason,
+}: ComposerProps) {
   const t = useTranslations("chat");
   const textareaRef = React.useRef<HTMLTextAreaElement>(null);
 
@@ -34,7 +43,7 @@ export function Composer({ value, onChange, onSubmit, onStop, isBusy }: Composer
   const handleKeyDown = (event: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (event.key === "Enter" && !event.shiftKey) {
       event.preventDefault();
-      if (value.trim() && !isBusy) onSubmit();
+      if (value.trim() && !isBusy && !disabledReason) onSubmit();
     }
   };
 
@@ -47,8 +56,9 @@ export function Composer({ value, onChange, onSubmit, onStop, isBusy }: Composer
             value={value}
             onChange={(event) => onChange(event.target.value)}
             onKeyDown={handleKeyDown}
-            placeholder={t("placeholder")}
+            placeholder={disabledReason ?? t("placeholder")}
             aria-label={t("placeholder")}
+            disabled={Boolean(disabledReason)}
             rows={1}
             className="max-h-[200px] min-h-9"
           />
@@ -67,7 +77,7 @@ export function Composer({ value, onChange, onSubmit, onStop, isBusy }: Composer
               <Button
                 type="button"
                 size="icon-sm"
-                disabled={!value.trim()}
+                disabled={!value.trim() || Boolean(disabledReason)}
                 onClick={onSubmit}
                 aria-label={t("send")}
               >

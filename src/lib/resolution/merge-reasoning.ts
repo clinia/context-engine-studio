@@ -1,10 +1,27 @@
-import type { FactDecision } from "@/lib/context-engine-client/actions";
+import type { FactDecision, FactNodeType } from "@/lib/context-engine-client/actions";
 import type { LayerEvidence, ResolutionLevel } from "@/lib/context-engine-client/graph-payloads";
 import { countLevels, levelRank } from "@/lib/resolution/levels";
 
 /** The cascade's checks in the order they run, exact first, judged last. */
 export const STEPS = ["source", "identity", "code", "wording", "meaning", "model"] as const;
 export type Step = (typeof STEPS)[number];
+
+/** The fact types an identity match has its own wording for. */
+const IDENTITY_TYPES = ["medication", "laboratory"] as const satisfies readonly FactNodeType[];
+type IdentityType = (typeof IDENTITY_TYPES)[number];
+
+export type StepKey = Exclude<Step, "identity"> | `identity.${IdentityType | "other"}`;
+
+/**
+ * The message key of a step under a step-keyed group, such as `stepGroup`.
+ * An identity match compares something different for each fact type, so its key names the type,
+ * or `other` for a type with no wording of its own.
+ */
+export function stepKey(step: Step, type: FactNodeType): StepKey {
+  if (step !== "identity") return step;
+  const identityType = IDENTITY_TYPES.find((candidate) => candidate === type);
+  return `identity.${identityType ?? "other"}`;
+}
 
 /** Steps whose merges compare identifiers or identities. */
 const EXACT_STEPS: ReadonlySet<Step> = new Set(["source", "identity", "code"]);

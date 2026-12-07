@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 
-import { Button } from "@/components/ui/button";
+import { buttonVariants } from "@/components/ui/button";
 
 export default function PatientNotFound() {
   const t = useTranslations("patientNotFound");
@@ -13,7 +13,9 @@ export default function PatientNotFound() {
           <h1 className="font-display text-title-xs">{t("title")}</h1>
           <p className="text-muted-foreground text-sm">{t("description")}</p>
         </div>
-        <Button render={<Link href="/" />}>{t("back")}</Button>
+        <Link href="/" className={buttonVariants()}>
+          {t("back")}
+        </Link>
       </div>
     </main>
   );

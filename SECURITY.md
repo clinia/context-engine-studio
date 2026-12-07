@@ -34,7 +34,7 @@ Only the most recent release is looked at. Any fix lands in a new release rather
 
 Studio is a reference application, not a hardened deployment target. If you run it somewhere real:
 
-- It is a **server-side** trust boundary. Every variable in `.env.local` — the OAuth client secret and the Anthropic API key especially — is read server-side and must never reach a browser bundle.
+- It is a **server-side** trust boundary. Every variable in `.env.local`, the OAuth client secret especially, is read server-side and must never reach a browser bundle. Model API keys are stored encrypted in Studio's database and are never sent back to the browser.
 - It has **no authentication of its own**. Anyone who can reach your Studio instance can act with the workspace credentials it holds. Put it behind your own access control, or keep it on localhost.
 - The **chat database** (`STUDIO_DATABASE_URL`) accumulates conversation history about whichever patients you loaded, unencrypted. Treat it as clinical data, whether it is the embedded database directory or a Postgres server: Studio does not encrypt it, and it is not covered by your workspace's retention policy.
-- **Chat content goes to Anthropic.** The assistant sends patient context to the Anthropic API to answer questions. Make sure that's consistent with your agreements before pointing Studio at real records.
+- **Chat content goes to your model provider.** The assistant sends patient context to the provider configured on the Models page, Anthropic or OpenAI, to answer questions. Make sure that's consistent with your agreements before pointing Studio at real records.

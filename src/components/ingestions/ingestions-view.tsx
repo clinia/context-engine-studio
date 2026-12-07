@@ -8,6 +8,7 @@ import { IngestionsTable } from "@/components/ingestions/ingestions-table";
 import { IngestionStatusBadge } from "@/components/ingestions/ingestion-status-badge";
 import { NavActions } from "@/components/nav-actions";
 import { PageHeader } from "@/components/page-header";
+import { PatientBreadcrumb } from "@/components/patient-breadcrumb";
 import { RefreshControl } from "@/components/refresh-control";
 import type { FilterDefinition, SortDefinition } from "@/components/table-filter/definitions";
 import { FilterButton } from "@/components/table-filter/filter-button";
@@ -183,6 +184,7 @@ export function IngestionsView() {
   return (
     <>
       <PageHeader
+        breadcrumb={<PatientBreadcrumb />}
         actions={
           <>
             <FilterButton

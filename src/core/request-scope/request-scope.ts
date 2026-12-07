@@ -1,7 +1,13 @@
 import "server-only";
 
-import { runWithTenant, tryGetCurrentTenant, type Tenant } from "@clinia/tenancy";
-import { runWithUser, tryGetCurrentUser, type User } from "@/core/user-scope";
+import {
+  runWithTenant,
+  tryGetCurrentTenant,
+  type Tenant,
+  runWithUser,
+  tryGetCurrentUser,
+  type User,
+} from "@/core/scope";
 
 /** Who a request acts for. */
 export type RequestScope = { tenant: Tenant; user: User };
@@ -12,7 +18,7 @@ export interface RequestScopeResolver {
   resolve(): Promise<RequestScope>;
 }
 
-/** The one tenant and user every request acts for while the studio has no sign-in. */
+/** The one tenant and user every request acts for when sign-in is disabled. */
 export const LOCAL_REQUEST_SCOPE: RequestScope = {
   tenant: { id: "local" },
   user: { id: "local" },

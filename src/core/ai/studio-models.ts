@@ -1,52 +1,18 @@
 import "server-only";
 
-import {
-  createModelFactory,
-  defineRoles,
-  StaticModelRegistry,
-  type ModelFactory,
-} from "@clinia/ai";
-import type { RegistryDefinitionInput } from "@clinia/ai/config";
-
-const studioRoles = defineRoles({
-  chat: { kind: "language" },
-});
-
-export type StudioRole = keyof typeof studioRoles;
+import { createModelFactory, type ModelFactory, type ModelRegistry } from "@clinia/ai";
+import { studioRoles } from "./studio-roles";
 
 export type StudioModels = ModelFactory<typeof studioRoles>;
 
-type RoleBindingInput = NonNullable<RegistryDefinitionInput["roles"]>[string];
-
-export type StudioRegistryDefinition = RegistryDefinitionInput & {
-  roles: Record<StudioRole, RoleBindingInput>;
-};
-
-const ANTHROPIC = "anthropic";
-
-const DEFAULT_ROLE_BINDINGS = {
-  chat: {
-    connection: ANTHROPIC,
-    model: "claude-opus-4-8",
-    settings: { provider_options: { anthropic: { thinking: { type: "adaptive" } } } },
-  },
-} as const satisfies Record<StudioRole, RoleBindingInput>;
-
-/** Every studio role on its default model, over one Anthropic connection. */
-export function defaultRegistryDefinition({
-  anthropicApiKey,
-}: {
-  anthropicApiKey: string;
-}): StudioRegistryDefinition {
-  return {
-    connections: { [ANTHROPIC]: { kind: "anthropic", api_key: anthropicApiKey } },
-    roles: DEFAULT_ROLE_BINDINGS,
-  };
-}
-
-/** Rejects on an invalid definition. */
+/**
+ * The studio's models over `registry`, rebuilt after the registry's revision changes.
+ * - A rebuild that fails keeps the previous models and reports to `onRefreshError`.
+ * @throws when the registry's current definition does not bind every studio role.
+ */
 export async function createStudioModels(
-  definition: StudioRegistryDefinition,
+  registry: ModelRegistry,
+  { onRefreshError }: { onRefreshError?: (error: unknown) => void } = {},
 ): Promise<StudioModels> {
-  return createModelFactory({ roles: studioRoles, registry: new StaticModelRegistry(definition) });
+  return createModelFactory({ roles: studioRoles, registry, onRefreshError });
 }

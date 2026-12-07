@@ -17,15 +17,43 @@ const SERVER_ACTIONS = [
 const ROUTE_HANDLERS = [
   {
     selector: `ExportNamedDeclaration > FunctionDeclaration[id.name=${HTTP_METHOD}]`,
-    message: "Define route handlers with defineRouteHandler.",
+    message: "Define route handlers with defineRouteHandler or defineUnscopedRouteHandler.",
   },
   {
-    selector: `ExportNamedDeclaration > VariableDeclaration > VariableDeclarator[id.name=${HTTP_METHOD}]:not([init.callee.name='defineRouteHandler'])`,
-    message: "Define route handlers with defineRouteHandler.",
+    selector: `ExportNamedDeclaration > VariableDeclaration > VariableDeclarator[id.name=${HTTP_METHOD}]:not([init.callee.name=/^define(Unscoped)?RouteHandler$/])`,
+    message: "Define route handlers with defineRouteHandler or defineUnscopedRouteHandler.",
   },
 ];
+// Only src/core/observability holds a Meter or the global providers.
+const METRICS_MESSAGE = "Record through driver.getMetrics(). See src/core/observability/metrics.";
+const METER_CALLS = [
+  {
+    selector: "CallExpression[callee.property.name='getMeter']",
+    message: METRICS_MESSAGE,
+  },
+  {
+    selector: "CallExpression[callee.property.name=/^(getMeterProvider|setGlobalMeterProvider)$/]",
+    message: METRICS_MESSAGE,
+  },
+];
+const LOGS_MESSAGE = "Log through createStudioLogger. See src/core/observability/logger.ts.";
+const TELEMETRY_IMPORTS = {
+  paths: [
+    { name: "@opentelemetry/api", importNames: ["metrics"], message: METRICS_MESSAGE },
+    { name: "@opentelemetry/api-logs", importNames: ["logs"], message: LOGS_MESSAGE },
+  ],
+  // The observability package, which re-exports the metrics API.
+  patterns: [
+    {
+      group: ["@*/observability", "@*/observability/*"],
+      importNames: ["metrics"],
+      message: METRICS_MESSAGE,
+    },
+  ],
+};
 const SOURCES = ["src/**/*.ts", "src/**/*.tsx"];
 const ROUTES = ["src/app/**/route.ts"];
+const OBSERVABILITY_MODULE = ["src/core/observability/**"];
 
 const eslintConfig = defineConfig([
   ...nextVitals,
@@ -38,9 +66,17 @@ const eslintConfig = defineConfig([
     },
   },
   {
+    files: SOURCES,
+    ignores: OBSERVABILITY_MODULE,
+    rules: {
+      "no-restricted-syntax": ["error", ...SERVER_ACTIONS, ...METER_CALLS],
+      "no-restricted-imports": ["error", TELEMETRY_IMPORTS],
+    },
+  },
+  {
     files: ROUTES,
     rules: {
-      "no-restricted-syntax": ["error", ...ROUTE_HANDLERS],
+      "no-restricted-syntax": ["error", ...ROUTE_HANDLERS, ...METER_CALLS],
     },
   },
   // Override default ignores of eslint-config-next.
@@ -50,6 +86,7 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    "dist/**",
   ]),
 ]);
 

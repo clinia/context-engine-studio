@@ -1,7 +1,6 @@
-import { getCurrentTenantId } from "@clinia/tenancy";
-import { getCurrentUser } from "@/core/user-scope";
+import { getCurrentTenantId, getCurrentUser } from "@/core/scope";
 import type { ChatUIMessage } from "@/lib/chat-types";
-import type { ChatRepository, ChatSummary } from "@/persistence/chat-repository";
+import type { ChatModelChoice, ChatRepository, ChatSummary } from "@/persistence/chat-repository";
 import { and, asc, desc, eq } from "drizzle-orm";
 import type { StudioDatabase } from "./database/connection";
 import { chatsTable, messagesTable } from "./schema";
@@ -92,9 +91,24 @@ export class PgChatRepository implements ChatRepository {
     return rows.map((row) => row.data);
   }
 
-  async saveChat(patientId: string, chatId: string, messages: ChatUIMessage[]): Promise<void> {
+  async getModelChoice(patientId: string, chatId: string): Promise<ChatModelChoice | null> {
+    const [row] = await this.db
+      .select({ connectionId: chatsTable.modelConnectionId, model: chatsTable.modelName })
+      .from(chatsTable)
+      .where(and(ownedChat(currentScope(), chatId), eq(chatsTable.patientId, patientId)));
+    if (!row?.connectionId || !row.model) return null;
+    return { connectionId: row.connectionId, model: row.model };
+  }
+
+  async saveChat(
+    patientId: string,
+    chatId: string,
+    messages: ChatUIMessage[],
+    model?: ChatModelChoice,
+  ): Promise<void> {
     const { tenantId, userId } = currentScope();
     const now = new Date();
+    const choice = model && { modelConnectionId: model.connectionId, modelName: model.model };
     await this.db.transaction(async (tx) => {
       // The title is derived on first save only; later saves bump updatedAt.
       await tx
@@ -105,12 +119,13 @@ export class PgChatRepository implements ChatRepository {
           chatId,
           patientId,
           title: deriveTitle(messages),
+          ...choice,
           createdAt: now,
           updatedAt: now,
         })
         .onConflictDoUpdate({
           target: [chatsTable.tenantId, chatsTable.userId, chatsTable.chatId],
-          set: { updatedAt: now, patientId },
+          set: { updatedAt: now, patientId, ...choice },
         });
 
       // The client sends the full message list each turn, so the transcript is replaced.
@@ -136,5 +151,22 @@ export class PgChatRepository implements ChatRepository {
         );
       }
     });
+  }
+
+  async renameChat(patientId: string, chatId: string, title: string): Promise<boolean> {
+    const renamed = await this.db
+      .update(chatsTable)
+      .set({ title })
+      .where(and(ownedChat(currentScope(), chatId), eq(chatsTable.patientId, patientId)))
+      .returning({ chatId: chatsTable.chatId });
+    return renamed.length > 0;
+  }
+
+  async deleteChat(patientId: string, chatId: string): Promise<boolean> {
+    const deleted = await this.db
+      .delete(chatsTable)
+      .where(and(ownedChat(currentScope(), chatId), eq(chatsTable.patientId, patientId)))
+      .returning({ chatId: chatsTable.chatId });
+    return deleted.length > 0;
   }
 }

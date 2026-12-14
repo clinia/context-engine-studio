@@ -2,9 +2,10 @@
 
 import { useTranslations } from "next-intl";
 
-import { formatDuration } from "@/components/ingestions/format";
+import { deletedKinds, formatDuration, isDeletion } from "@/components/ingestions/format";
 import { formatAbsolute, formatRelative } from "@/lib/format-date";
 import { IngestionStatusBadge } from "@/components/ingestions/ingestion-status-badge";
+import { Badge } from "@/components/ui/badge";
 import { ColumnHeader } from "@/components/table-filter/column-header";
 import type { FilterDefinition, SortDefinition } from "@/components/table-filter/definitions";
 import type { FilterMenuLabels } from "@/components/table-filter/filter-menu";
@@ -71,6 +72,9 @@ export function IngestionsTable({
       <TableBody>
         {ingestions.map((ingestion) => {
           const duration = formatDuration(ingestion.startedAt, ingestion.completedAt);
+          const deletion = isDeletion(ingestion);
+          const kinds = deletedKinds(ingestion);
+          const staged = stagedTotal(ingestion);
           return (
             <TableRow
               key={ingestion.ingestionId}
@@ -93,10 +97,19 @@ export function IngestionsTable({
               <TableCell>
                 <IngestionStatusBadge status={ingestion.status} />
               </TableCell>
-              <TableCell className="font-mono text-xs text-muted-foreground">
-                {ingestion.source}
+              <TableCell>
+                <span className="flex items-center gap-2">
+                  <span className="font-mono text-xs text-muted-foreground">
+                    {kinds.length > 0
+                      ? `${ingestion.source} · ${kinds.join(", ")}`
+                      : ingestion.source}
+                  </span>
+                  {deletion && <Badge variant="outline">{t("deletedBadge")}</Badge>}
+                </span>
               </TableCell>
-              <TableCell className="tabular-nums">{stagedTotal(ingestion)}</TableCell>
+              <TableCell className="tabular-nums">
+                {deletion && staged === 0 ? "—" : staged}
+              </TableCell>
               <TableCell className="tabular-nums text-muted-foreground">
                 {duration ?? "—"}
               </TableCell>

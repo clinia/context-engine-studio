@@ -121,6 +121,10 @@
   "patientIngest": {
     "createTitle": "Create a patient",
     "createDescription": "Name a patient and drop a folder of clinical files (FHIR, CDA, PDFs or images) to ingest.",
+    "addTitle": "Add data to {id}",
+    "addDescription": "Drop clinical files (FHIR, CDA, PDFs or images) or a folder of them to ingest into this patient.",
+    "addDropzoneTitle": "Drop files or a folder here",
+    "addSubmit": "Add data",
     "patientIdLabel": "Patient ID",
     "patientIdPlaceholder": "Auto-detected from the folder name",
     "dropzoneTitle": "Drop a patient folder here",
@@ -149,6 +153,7 @@
     "errors": {
       "patientIdRequired": "Enter a patient ID, or drop a folder to use its name.",
       "noFiles": "Add a folder with at least one FHIR (.json) or CDA (.xml) file.",
+      "noFilesToAdd": "Add at least one FHIR (.json), CDA (.xml), PDF or image file.",
       "unreadable": "{name} could not be read.",
       "invalidJson": "{name} is not valid JSON.",
       "notFhir": "{name} is not a FHIR resource — it has no resourceType.",
@@ -198,6 +203,8 @@
     "detailIntakeMissing": "Not recorded for this submission.",
     "detailIntakeUnit": "{unit} ({count})",
     "detailIntakeEmpty": "Nothing was read from this submission.",
+    "detailIntakeDeleted": "This submission deleted a record.",
+    "deletedBadge": "Deleted",
     "startedTitle": "{count, plural, =0 {No file accepted in full} one {# file accepted} other {# files accepted}}",
     "startedDescription": "Processing runs in the background. This patient's data appears as each submission lands.",
     "startedAction": "View ingestions",
@@ -223,13 +230,15 @@
     "intakeOutcome": {
       "structured": "Structured",
       "text_only": "Text only",
-      "ignored": "Ignored"
+      "ignored": "Ignored",
+      "deleted": "Deleted"
     },
     "intakeReason": {
       "unsupported": "Unsupported",
       "unusable": "Unusable",
       "empty": "Empty",
-      "over_limit": "Over limit"
+      "over_limit": "Over limit",
+      "not_found": "Not found"
     },
     "intakeLimit": {
       "file_bytes": "max {value}",

@@ -59,6 +59,8 @@ function folderNameFromInput(files: File[]): string | null {
  * Creates a patient and sends a folder's files, then calls {@link onSuccess} with the
  * patient's id and how many files the server accepted.
  *
+ * - With {@link existingPatientId}, sends the files to that patient instead: no patient ID
+ *   field, and the picker takes files as well as a dropped folder.
  * - A PDF or image that is not ingested does not stop the other files. A FHIR or CDA file
  *   the server refuses stops the files after it, which are marked not sent.
  * - Each row is marked with a tick or a cross and the reason, keyed by its `File`.
@@ -69,15 +71,18 @@ function folderNameFromInput(files: File[]): string | null {
  * - It fails, unlocked, only when no file went in.
  */
 export function PatientIngestForm({
+  existingPatientId,
   onSuccess,
   onLockedChange,
 }: {
+  existingPatientId?: string;
   onSuccess: (patientId: string, accepted: number) => void;
   onLockedChange?: (locked: boolean) => void;
 }) {
   const t = useTranslations("patientIngest");
+  const adding = existingPatientId !== undefined;
   const inputRef = React.useRef<HTMLInputElement>(null);
-  const [patientId, setPatientId] = React.useState("");
+  const [patientId, setPatientId] = React.useState(existingPatientId ?? "");
   const [files, setFiles] = React.useState<DetectedFile[]>([]);
   const [isDragOver, setIsDragOver] = React.useState(false);
   const [isIngesting, setIsIngesting] = React.useState(false);
@@ -97,25 +102,28 @@ export function PatientIngestForm({
 
   // `webkitdirectory` is not a React prop, so it must be set on the DOM node.
   React.useEffect(() => {
-    inputRef.current?.setAttribute("webkitdirectory", "");
-  }, []);
+    if (!adding) inputRef.current?.setAttribute("webkitdirectory", "");
+  }, [adding]);
 
   // A file no endpoint takes, such as a `.docx`, is skipped and marked in the list.
   const skipped = files.filter(({ kind }) => kind === "unsupported").length;
   const submittable = files.length - skipped;
 
-  const adoptFiles = React.useCallback((collected: File[], derivedId: string | null) => {
-    if (collected.length === 0) return;
-    setError(null);
-    setOutcomes(new Map());
-    const detected = detectFiles(collected);
-    setFiles(detected);
-    if (derivedId) setPatientId((current) => current || derivedId);
-    setInvalid((current) => ({
-      patientId: current.patientId && !derivedId,
-      files: current.files && detected.every(({ kind }) => kind === "unsupported"),
-    }));
-  }, []);
+  const adoptFiles = React.useCallback(
+    (collected: File[], derivedId: string | null) => {
+      if (collected.length === 0) return;
+      setError(null);
+      setOutcomes(new Map());
+      const detected = detectFiles(collected);
+      setFiles(detected);
+      if (derivedId && !adding) setPatientId((current) => current || derivedId);
+      setInvalid((current) => ({
+        patientId: current.patientId && !derivedId,
+        files: current.files && detected.every(({ kind }) => kind === "unsupported"),
+      }));
+    },
+    [adding],
+  );
 
   const handleDrop = async (event: React.DragEvent) => {
     event.preventDefault();
@@ -305,29 +313,31 @@ export function PatientIngestForm({
 
   return (
     <div className="space-y-6">
-      <Field data-invalid={invalid.patientId || undefined}>
-        <FieldLabel htmlFor="patient-id">{t("patientIdLabel")}</FieldLabel>
-        <Input
-          ref={idRef}
-          id="patient-id"
-          required
-          value={patientId}
-          aria-invalid={invalid.patientId || undefined}
-          onChange={(event) => {
-            setPatientId(event.target.value);
-            // Once shown, the error clears as soon as the field is fixed.
-            if (invalid.patientId)
-              setInvalid((current) => ({ ...current, patientId: !event.target.value.trim() }));
-          }}
-          onBlur={() => setInvalid((current) => ({ ...current, patientId: !patientId.trim() }))}
-          disabled={locked}
-        />
-        {invalid.patientId ? (
-          <FieldError>{t("errors.patientIdRequired")}</FieldError>
-        ) : (
-          <FieldDescription>{t("patientIdPlaceholder")}</FieldDescription>
-        )}
-      </Field>
+      {!adding && (
+        <Field data-invalid={invalid.patientId || undefined}>
+          <FieldLabel htmlFor="patient-id">{t("patientIdLabel")}</FieldLabel>
+          <Input
+            ref={idRef}
+            id="patient-id"
+            required
+            value={patientId}
+            aria-invalid={invalid.patientId || undefined}
+            onChange={(event) => {
+              setPatientId(event.target.value);
+              // Once shown, the error clears as soon as the field is fixed.
+              if (invalid.patientId)
+                setInvalid((current) => ({ ...current, patientId: !event.target.value.trim() }));
+            }}
+            onBlur={() => setInvalid((current) => ({ ...current, patientId: !patientId.trim() }))}
+            disabled={locked}
+          />
+          {invalid.patientId ? (
+            <FieldError>{t("errors.patientIdRequired")}</FieldError>
+          ) : (
+            <FieldDescription>{t("patientIdPlaceholder")}</FieldDescription>
+          )}
+        </Field>
+      )}
 
       {/* Clinia's File Upload look, with the studio's own drop handling: a dropped folder is read recursively and names the patient. */}
       <Field data-invalid={invalid.files || undefined}>
@@ -344,7 +354,9 @@ export function PatientIngestForm({
           className="flex w-full cursor-pointer flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-input bg-background px-6 py-10 text-center text-sm transition-colors hover:bg-foreground/4 has-[:focus-visible]:border-ring has-[:focus-visible]:ring-3 has-[:focus-visible]:ring-ring/30 has-[[aria-invalid=true]]:border-destructive aria-disabled:cursor-not-allowed aria-disabled:opacity-50 aria-disabled:hover:bg-background data-[dragging=true]:border-solid data-[dragging=true]:border-accent data-[dragging=true]:bg-accent/15"
         >
           <CloudUploadIcon className="size-6 text-muted-foreground" />
-          <span className="font-medium text-foreground">{t("dropzoneTitle")}</span>
+          <span className="font-medium text-foreground">
+            {t(adding ? "addDropzoneTitle" : "dropzoneTitle")}
+          </span>
           <span className="text-muted-foreground">{t("dropzoneHint")}</span>
           <input
             ref={inputRef}
@@ -356,7 +368,9 @@ export function PatientIngestForm({
             onChange={handlePick}
           />
         </label>
-        {invalid.files && <FieldError>{t("errors.noFiles")}</FieldError>}
+        {invalid.files && (
+          <FieldError>{t(adding ? "errors.noFilesToAdd" : "errors.noFiles")}</FieldError>
+        )}
       </Field>
 
       {files.length > 0 && (
@@ -445,7 +459,7 @@ export function PatientIngestForm({
         <Button className="w-full" size="lg" onClick={submit} disabled={isIngesting}>
           {isIngesting && <Spinner aria-hidden="true" />}
           {!isIngesting
-            ? t("submit")
+            ? t(adding ? "addSubmit" : "submit")
             : progress?.extracting
               ? t("extractingProgress", {
                   name: progress.extracting,

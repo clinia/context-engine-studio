@@ -1,3 +1,25 @@
+import type { Ingestion } from "@clinia/context-engine-js";
+
+/**
+ * Whether a submission deletes records: a delete request, whose `mimeType` is null, or one whose
+ * `intake` counts a record as `deleted`, such as a FHIR Bundle with `DELETE` entries.
+ */
+export function isDeletion({ mimeType, intake }: Pick<Ingestion, "mimeType" | "intake">): boolean {
+  return mimeType === null || deletedKinds({ intake }).length > 0;
+}
+
+/**
+ * The kinds of record a submission deleted, once in `intake` order: a FHIR resource type,
+ * `ClinicalDocument`, or a file's media type.
+ * - Empty until the delete is applied, and for a submission that deleted nothing.
+ */
+export function deletedKinds({ intake }: Pick<Ingestion, "intake">): string[] {
+  const kinds = (intake ?? []).flatMap((item) =>
+    item.entries.filter((entry) => entry.outcome === "deleted").map((entry) => entry.kind),
+  );
+  return [...new Set(kinds)];
+}
+
 /**
  * Wall-clock time a submission spent being worked — `completedAt` minus `startedAt`, so the
  * queue wait in front of it is not counted. Null until both instants exist.

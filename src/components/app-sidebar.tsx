@@ -4,6 +4,7 @@ import * as React from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 
+import { AddPatientDataButton } from "@/components/add-patient-data-dialog";
 import { NavChats } from "@/components/nav-chats";
 import { NavMain } from "@/components/nav-main";
 import { NavSecondary } from "@/components/nav-secondary";
@@ -70,6 +71,14 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
     <Sidebar className="border-r-0" {...props}>
       <SidebarHeader>
         <WorkspaceSwitcher />
+        {activePatient && (
+          <AddPatientDataButton
+            patientId={activePatient.registryKey}
+            variant="secondary"
+            size="sm"
+            className="w-full justify-start gap-2 hover:bg-[color-mix(in_srgb,var(--secondary),var(--foreground)_4%)] [&_svg]:text-accent"
+          />
+        )}
         <NavMain items={navMain} />
       </SidebarHeader>
       <SidebarContent>

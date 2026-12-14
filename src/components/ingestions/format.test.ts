@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 
-import { formatByteLimit, formatPageRanges } from "@/components/ingestions/format";
+import {
+  deletedKinds,
+  formatByteLimit,
+  formatPageRanges,
+  isDeletion,
+} from "@/components/ingestions/format";
+import type { Ingestion } from "@clinia/context-engine-js";
 
 describe("formatPageRanges", () => {
   it.each([
@@ -31,5 +37,43 @@ describe("formatByteLimit", () => {
     [50_000_001, "50000001 bytes"],
   ])("writes %d as %s", (bytes, expected) => {
     expect(formatByteLimit(bytes)).toBe(expected);
+  });
+});
+
+describe("deletedKinds and isDeletion", () => {
+  const item = (entries: NonNullable<Ingestion["intake"]>[number]["entries"]) => ({
+    unit: "resource" as const,
+    received: entries.length,
+    entries,
+  });
+
+  it("names each kind a submission deleted, once, in intake order", () => {
+    const intake = [
+      item([
+        { kind: "Condition", count: 1, outcome: "structured" },
+        { kind: "AllergyIntolerance", count: 1, outcome: "deleted" },
+        { kind: "Condition", count: 2, outcome: "deleted" },
+      ]),
+      item([{ kind: "AllergyIntolerance", count: 1, outcome: "deleted" }]),
+    ];
+
+    expect(deletedKinds({ intake })).toEqual(["AllergyIntolerance", "Condition"]);
+    expect(isDeletion({ mimeType: "application/fhir+json", intake })).toBe(true);
+  });
+
+  it("counts a delete request not yet applied as a deletion, naming no kind", () => {
+    const intake = [item([])];
+
+    expect(deletedKinds({ intake })).toEqual([]);
+    expect(isDeletion({ mimeType: null, intake })).toBe(true);
+  });
+
+  it("does not count a submission that deleted nothing", () => {
+    const intake = [
+      item([{ kind: "Condition", count: 1, outcome: "ignored", reason: "not_found" }]),
+    ];
+
+    expect(isDeletion({ mimeType: "application/fhir+json", intake })).toBe(false);
+    expect(isDeletion({ mimeType: "application/fhir+json", intake: undefined })).toBe(false);
   });
 });

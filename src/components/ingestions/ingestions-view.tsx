@@ -3,6 +3,7 @@
 import { useTranslations } from "next-intl";
 import * as React from "react";
 
+import { AddPatientDataButton } from "@/components/add-patient-data-dialog";
 import { IngestionDetailPanel } from "@/components/ingestions/ingestion-detail-panel";
 import { IngestionsTable } from "@/components/ingestions/ingestions-table";
 import { IngestionStatusBadge } from "@/components/ingestions/ingestion-status-badge";
@@ -15,7 +16,13 @@ import { FilterButton } from "@/components/table-filter/filter-button";
 import { FilterSortBar } from "@/components/table-filter/filter-sort-bar";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Empty, EmptyDescription, EmptyHeader, EmptyMedia } from "@/components/ui/empty";
+import {
+  Empty,
+  EmptyContent,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+} from "@/components/ui/empty";
 import { ErrorIcon } from "@/components/ui/icons/error";
 import { UploadIcon } from "@/components/ui/icons/upload";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -251,6 +258,11 @@ export function IngestionsView() {
                       {status.length === 0 ? t("empty") : t("emptyFiltered")}
                     </EmptyDescription>
                   </EmptyHeader>
+                  {status.length === 0 && patientId !== null && (
+                    <EmptyContent>
+                      <AddPatientDataButton patientId={patientId} />
+                    </EmptyContent>
+                  )}
                 </Empty>
               ) : (
                 <IngestionsTable

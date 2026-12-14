@@ -60,6 +60,11 @@ const ingestion: Ingestion = {
       ],
     },
     {
+      unit: "resource",
+      received: 1,
+      entries: [{ kind: "Condition", outcome: "ignored", reason: "not_found", count: 1 }],
+    },
+    {
       unit: "section",
       received: 1,
       entries: [{ kind: "30954-2", label: "Results", outcome: "structured", count: 1 }],
@@ -88,5 +93,55 @@ describe("IngestionDetailPanel", () => {
 
   it("names other entries by kind and label", () => {
     expect(html).toContain(">30954-2 · Results<");
+  });
+
+  it("labels a not_found entry", () => {
+    expect(html).toContain(">Not found<");
+    expect(html).not.toContain("intakeReason.not_found");
+  });
+});
+
+describe("IngestionDetailPanel for a delete", () => {
+  const deletion: Ingestion = {
+    ...ingestion,
+    source: "fhir/r4",
+    mimeType: null,
+    status: "succeeded",
+    staged: { facts: 0, events: 0, narratives: 0, messages: 0 },
+    intake: [
+      {
+        unit: "resource",
+        received: 1,
+        entries: [{ kind: "AllergyIntolerance", outcome: "deleted", count: 1 }],
+      },
+    ],
+  };
+
+  it("shows a dash for the missing media type", () => {
+    const html = renderHtml(
+      <IngestionDetailPanel ingestion={deletion} onClose={() => {}} now={0} />,
+    );
+    expect(html).toMatch(/Media type<\/dt><dd[^>]*><span[^>]*>—<\/span>/);
+  });
+
+  it("lists the deleted record by its kind, labelled deleted", () => {
+    const html = renderHtml(
+      <IngestionDetailPanel ingestion={deletion} onClose={() => {}} now={0} />,
+    );
+    expect(html).toContain(">AllergyIntolerance<");
+    expect(html).toContain(">Deleted<");
+    expect(html).not.toContain("intakeOutcome.deleted");
+  });
+
+  it("says a delete not yet applied deleted a record, rather than that nothing was read", () => {
+    const html = renderHtml(
+      <IngestionDetailPanel
+        ingestion={{ ...deletion, intake: [{ unit: "resource", received: 1, entries: [] }] }}
+        onClose={() => {}}
+        now={0}
+      />,
+    );
+    expect(html).toContain("This submission deleted a record.");
+    expect(html).not.toContain("Nothing was read from this submission.");
   });
 });

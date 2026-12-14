@@ -32,11 +32,11 @@ async function submitPdfs(names: string[]) {
   return { onSuccess };
 }
 
-function renderForm() {
+function renderForm(existingPatientId?: string) {
   const onSuccess = vi.fn();
   const { container } = render(
     <NextIntlClientProvider locale="en" messages={messages}>
-      <PatientIngestForm onSuccess={onSuccess} />
+      <PatientIngestForm existingPatientId={existingPatientId} onSuccess={onSuccess} />
     </NextIntlClientProvider>,
   );
   const fileInput = container.querySelector('input[type="file"]') as HTMLInputElement;
@@ -125,5 +125,31 @@ describe("PatientIngestForm", () => {
 
     expect(screen.getByText(disabled)).toBeTruthy();
     expect(actions.ingestFile).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("PatientIngestForm, adding to an existing patient", () => {
+  it("sends picked files to that patient, whatever their folder is called", async () => {
+    const { onSuccess, fileInput } = renderForm("jeanne-tremblay");
+    const condition = JSON.stringify({ resourceType: "Condition", id: "c-1" });
+    await act(async () => {
+      fireEvent.change(fileInput, { target: { files: [folderFile("condition.json", condition)] } });
+    });
+
+    expect(screen.queryByLabelText(t.patientIdLabel)).toBeNull();
+    expect(fileInput.hasAttribute("webkitdirectory")).toBe(false);
+
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: t.addSubmit })));
+
+    expect(actions.ingestFhirR4.mock.calls[0]).toEqual(["jeanne-tremblay", JSON.parse(condition)]);
+    expect(onSuccess).toHaveBeenCalledWith("jeanne-tremblay", 1);
+  });
+
+  it("on an empty submit, asks for files", async () => {
+    renderForm("jeanne-tremblay");
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: t.addSubmit })));
+
+    expect(screen.getByText(t.errors.noFilesToAdd)).toBeTruthy();
+    expect(actions.upsertPatient).not.toHaveBeenCalled();
   });
 });

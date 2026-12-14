@@ -2,7 +2,12 @@
 
 import { useTranslations } from "next-intl";
 
-import { formatByteLimit, formatDuration, formatPageRanges } from "@/components/ingestions/format";
+import {
+  formatByteLimit,
+  formatDuration,
+  formatPageRanges,
+  isDeletion,
+} from "@/components/ingestions/format";
 import { formatAbsolute, formatRelative } from "@/lib/format-date";
 import { IngestionStatusBadge } from "@/components/ingestions/ingestion-status-badge";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -52,9 +57,10 @@ function Section({
 }
 
 /**
- * `ignored` is the only outcome worth colouring — the content did not land. An ignored page
- * entry is named by its pages (`page · 1–3, 5`), which is what a reader goes back to the file for;
- * an entry over a limit, by the limit (`application/pdf · max 40 pages`).
+ * `ignored` is the only outcome worth colouring — the content did not land; `deleted` takes the
+ * neutral outline. An ignored page entry is named by its pages (`page · 1–3, 5`), which is what a
+ * reader goes back to the file for; an entry over a limit, by the limit
+ * (`application/pdf · max 40 pages`).
  */
 function IntakeEntryRow({ entry }: { entry: IntakeEntry }) {
   const t = useTranslations("ingestions");
@@ -76,7 +82,15 @@ function IntakeEntryRow({ entry }: { entry: IntakeEntry }) {
       <span className="min-w-0 flex-1 truncate" title={label}>
         {label}
       </span>
-      <Badge variant={entry.outcome === "ignored" ? "destructive" : "secondary"}>
+      <Badge
+        variant={
+          entry.outcome === "ignored"
+            ? "destructive"
+            : entry.outcome === "deleted"
+              ? "outline"
+              : "secondary"
+        }
+      >
         {entry.reason ? t(`intakeReason.${entry.reason}`) : t(`intakeOutcome.${entry.outcome}`)}
       </Badge>
       <span className="w-8 shrink-0 text-right tabular-nums text-muted-foreground">
@@ -124,7 +138,7 @@ export function IngestionDetailPanel({
             <span className="font-mono text-xs">{ingestion.source}</span>
           </Field>
           <Field label={t("detailMimeType")}>
-            <span className="font-mono text-xs">{ingestion.mimeType}</span>
+            <span className="font-mono text-xs">{ingestion.mimeType ?? "—"}</span>
           </Field>
           <Field label={t("detailReceived")}>
             {formatAbsolute(ingestion.receivedAt)}
@@ -186,7 +200,9 @@ export function IngestionDetailPanel({
               })}
             >
               {unit.entries.length === 0 ? (
-                <p className="text-sm text-muted-foreground">{t("detailIntakeEmpty")}</p>
+                <p className="text-sm text-muted-foreground">
+                  {isDeletion(ingestion) ? t("detailIntakeDeleted") : t("detailIntakeEmpty")}
+                </p>
               ) : (
                 <ul className="divide-y divide-border/50">
                   {unit.entries.map((entry, entryIndex) => (

@@ -3,6 +3,7 @@ import {
   databaseUrlProblem,
 } from "@/persistence/postgres/database/database-url";
 import { decodeSecretKey } from "@/core/secrets";
+import { RESERVED_FIRST_SEGMENTS } from "@/lib/routes";
 import { parsePreviousKeys } from "./config";
 import z from "zod";
 
@@ -44,6 +45,19 @@ export const serverShape = {
       message: "expected comma-separated base64 encodings of exactly 32 bytes",
     }),
   /**
+   * With sign-in off, the organization slug that starts every page's path; `local` when unset.
+   * - Lowercase letters, digits and dashes.
+   */
+  STUDIO_ORG_SLUG: z
+    .string()
+    .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, {
+      message: "expected lowercase letters, digits and single dashes",
+    })
+    .refine((slug) => !RESERVED_FIRST_SEGMENTS.includes(slug), {
+      message: "names a route of the studio; use the organization's slug",
+    })
+    .optional(),
+  /**
    * Clinia's authorization server is the default, but the default lives in
    * `@clinia/context-engine-js` rather than here — the client applies it when
    * given neither a token URL nor an issuer, so a workspace needs only the
@@ -77,6 +91,13 @@ export const serverShape = {
    */
   CLINIA_CONTEXT_ENGINE_TENANT_HEADER: z.string().min(1).optional(),
   CLINIA_CONTEXT_ENGINE_OAUTH_SCOPE: z.string().min(1).optional(),
+  /** Faro collector URL. Unset: no Faro code loads. Its origin joins the CSP's `connect-src`. */
+  FARO_URL: z.url().optional(),
+  /** Faro's app labels; unset, the defaults in `lib/faro` apply. */
+  FARO_NAME: z.string().min(1).optional(),
+  FARO_NAMESPACE: z.string().min(1).optional(),
+  FARO_ENVIRONMENT: z.string().min(1).optional(),
+  FARO_DEBUG: z.stringbool().default(false),
 };
 
 const on = z.literal("true").transform(() => true as const);
@@ -135,6 +156,17 @@ const signIn = z.discriminatedUnion("STUDIO_AUTH_ENABLED", [
     STUDIO_URL: z.url(),
     /** The Clinia identity provider. Discovery is `<issuer>/.well-known/openid-configuration`. */
     STUDIO_AUTH_ISSUER: z.url(),
+    /** Comma-separated origins that serve users' avatars, when the issuer hosts them elsewhere. */
+    STUDIO_AUTH_AVATAR_ORIGINS: z
+      .string()
+      .default("")
+      .transform((value) =>
+        value
+          .split(",")
+          .map((origin) => origin.trim())
+          .filter(Boolean),
+      )
+      .pipe(z.array(z.url())),
     STUDIO_AUTH_CLIENT_ID: z.string().min(1),
     STUDIO_AUTH_CLIENT_SECRET: z.string().min(1),
     /** Encrypts and signs the session cookies. Changing it signs every user out. */

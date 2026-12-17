@@ -15,6 +15,8 @@ export function NavMain({
     /** Click handler used in place of `url` (e.g. to start a fresh chat). */
     onClick?: () => void;
     isActive?: boolean;
+    /** Greys out an `onClick` item and ignores its clicks. */
+    disabled?: boolean;
   }[];
 }) {
   return (
@@ -24,6 +26,7 @@ export function NavMain({
           <SidebarMenuButton
             isActive={item.isActive}
             onClick={item.onClick}
+            disabled={item.disabled}
             render={item.url ? <Link href={item.url} /> : <button type="button" />}
           >
             {item.icon}

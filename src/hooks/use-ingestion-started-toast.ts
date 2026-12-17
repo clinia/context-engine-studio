@@ -6,6 +6,9 @@ import * as React from "react";
 
 import { toast } from "sonner";
 
+import { useScope } from "@/hooks/use-scope";
+import { patientHref } from "@/lib/routes";
+
 /**
  * Raises the notification that follows a patient's files being accepted: how many went
  * in, that the work runs in the background, and a way to go watch it. The form reports
@@ -17,6 +20,7 @@ import { toast } from "sonner";
 export function useIngestionStartedToast(): (patientId: string, accepted: number) => void {
   const t = useTranslations("ingestions");
   const router = useRouter();
+  const scope = useScope();
 
   return React.useCallback(
     (patientId: string, accepted: number) => {
@@ -30,11 +34,11 @@ export function useIngestionStartedToast(): (patientId: string, accepted: number
           label: t("startedAction"),
           onClick: () => {
             toast.dismiss(id);
-            router.push(`/patients/${encodeURIComponent(patientId)}/ingestions`);
+            router.push(patientHref(scope, patientId, "ingestions"));
           },
         },
       });
     },
-    [router, t],
+    [router, scope, t],
   );
 }

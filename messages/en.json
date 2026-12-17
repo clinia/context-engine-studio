@@ -1,8 +1,5 @@
 {
   "home": {
-    "navLabel": "Home",
-    "title": "Open a patient",
-    "description": "Pick a patient from the sidebar or the full list, or create one from a folder of clinical files.",
     "emptyTitle": "No patients in {workspace} yet",
     "emptyTitleNoWorkspace": "No patients yet",
     "emptyDescription": "Create a patient from a folder of FHIR, CDA, PDF or image files.",
@@ -80,14 +77,12 @@
   "navActions": {
     "deletePatient": "Delete patient",
     "help": "Help",
-    "moreActions": "More actions",
     "deleteTitle": "Delete \"{id}\"?",
     "deleteConfirmLabel": "To confirm, type {id}",
     "deleteDescription": "This permanently removes {name} and all associated entities, events, and relationships. This action cannot be undone.",
     "cancel": "Cancel",
     "confirmDelete": "Delete patient",
-    "deleting": "Deleting…",
-    "settings": "Settings"
+    "deleting": "Deleting…"
   },
   "signInError": {
     "title": "Couldn't sign you in",
@@ -101,6 +96,7 @@
   },
   "patientSwitcher": {
     "patients": "Patients",
+    "recentPatients": "Recent patients",
     "selectPatient": "Select a patient",
     "createPatient": "Create patient",
     "viewAll": "View all patients"
@@ -246,7 +242,7 @@
     }
   },
   "resolution": {
-    "navLabel": "Resolution",
+    "navLabel": "Resolutions",
     "loading": "Loading…",
     "resizePanel": "Resize panel",
     "closeDetail": "Close details",
@@ -513,11 +509,6 @@
     "defaultForNewChats": "New chats start on this connection",
     "deleteDefault": "New chats move to another connection."
   },
-  "settings": {
-    "title": "Settings",
-    "back": "Back to Studio",
-    "models": "Models"
-  },
   "navUser": {
     "profile": "Profile",
     "security": "Security",
@@ -528,18 +519,66 @@
   "workspaceSwitcher": {
     "selectWorkspace": "Select a workspace",
     "unavailable": "Unavailable",
+    "disabled": "Disabled",
+    "allWorkspaces": "All workspaces",
     "manageInConsole": "Manage workspaces",
-    "selectFailed": "Couldn't switch workspaces. Try again.",
     "listFailed": "Couldn't load your workspaces.",
     "listRateLimited": "Too many requests for your workspaces. Wait a moment, then try again.",
     "retry": "Try again",
-    "linkUnavailable": "You can't open the workspace in this link, so Studio opened another one.",
     "changedElsewhere": "Another tab switched workspaces. Reload this page to keep working.",
+    "sessionUnconfirmed": "We need to confirm you're still signed in. Reload this page to keep working.",
     "reload": "Reload"
   },
   "workspaceGate": {
     "title": "No workspace yet",
     "description": "Studio opens the patients of a workspace. Create one in the Clinia console, then come back here.",
     "createInConsole": "Create a workspace in the console"
+  },
+  "loading": {
+    "label": "Loading"
+  },
+  "models": {
+    "navLabel": "Models",
+    "connectionsTab": "Connections"
+  },
+  "externalLink": {
+    "opensInNewTab": "(opens in a new tab)"
+  },
+  "copyLink": {
+    "label": "Copy link to this page",
+    "copied": "Link copied",
+    "failed": "Couldn't copy the link"
+  },
+  "rootPage": {
+    "title": "No workspace to open",
+    "description": "None of your workspaces can be opened in Studio right now. Check them in the Clinia console.",
+    "openConsole": "Open the console"
+  },
+  "workspaceSelection": {
+    "title": "Choose a workspace",
+    "description": "Studio opens the patients of one workspace at a time.",
+    "notInStudio": "Not available in Studio",
+    "statusDisabled": "Disabled",
+    "statusUnavailable": "Unavailable",
+    "manageInConsole": "Manage it in the console",
+    "listFailedTitle": "Couldn't load your workspaces",
+    "listFailed": "Studio couldn't read your workspace list. Try again in a moment.",
+    "listRateLimited": "Too many requests for your workspaces. Wait a moment, then try again.",
+    "retry": "Try again",
+    "unavailable": {
+      "not_found": "That workspace doesn't exist, or you don't have access to it.",
+      "inactive": "That workspace isn't active, so Studio can't open it.",
+      "not_issuable": "That workspace isn't available in Studio. Manage it in the console.",
+      "refused": "Access to that workspace was refused. Ask an admin of its organization for access.",
+      "sign_in_failed": "Studio couldn't sign in to that workspace. Try again.",
+      "forbidden": "You don't have permission to open that workspace.",
+      "org_not_found": "That organization doesn't exist, or you don't have a workspace in it.",
+      "generic": "Studio couldn't open that workspace. Choose one below."
+    }
+  },
+  "navWorkspaces": {
+    "workspaces": "Workspaces",
+    "more": "More",
+    "unavailable": "Couldn't load workspaces"
   }
 }

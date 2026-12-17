@@ -15,7 +15,7 @@ const actions = vi.hoisted(() => ({
 vi.mock("@/lib/chat/actions", () => actions);
 const navigation = vi.hoisted(() => ({ chatId: "c2", push: vi.fn() }));
 vi.mock("next/navigation", () => ({
-  useParams: () => ({ id: navigation.chatId }),
+  useParams: () => ({ org: "acme", workspace: "ws1", id: navigation.chatId }),
   useRouter: () => ({ push: navigation.push }),
 }));
 const toast = vi.hoisted(() => ({ error: vi.fn() }));
@@ -90,7 +90,9 @@ describe("NavChats", () => {
 
     await deleteFromMenu("Allergies");
 
-    await waitFor(() => expect(navigation.push).toHaveBeenCalledWith("/patients/p1"));
+    await waitFor(() =>
+      expect(navigation.push).toHaveBeenCalledWith("/acme/workspaces/ws1/patients/p1"),
+    );
   });
 
   it("keeps the chat and says so when the delete fails", async () => {
@@ -172,6 +174,10 @@ describe("NavChats", () => {
     fireEvent.contextMenu(await screen.findByRole("link", { name: "Allergies" }));
     fireEvent.click(await screen.findByRole("menuitem", { name: t.openInNewTab }));
 
-    expect(open).toHaveBeenCalledWith("/patients/p1/chat/c2", "_blank", "noopener");
+    expect(open).toHaveBeenCalledWith(
+      "/acme/workspaces/ws1/patients/p1/chats/c2",
+      "_blank",
+      "noopener",
+    );
   });
 });

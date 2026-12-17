@@ -122,10 +122,10 @@ const STATES: State[] = [
   { name: "chat", path: `${patientPath}/chat/${CHAT_ID}` },
   { name: "not-found", path: "/patients/no-such-patient-shots" },
   { name: "onboarding", path: "/onboarding", server: "onboarding" },
-  { name: "models-empty", path: "/settings/models", server: "onboarding" },
+  { name: "models-empty", path: "/models", server: "onboarding" },
   {
     name: "models-add",
-    path: "/settings/models",
+    path: "/models",
     server: "onboarding",
     act: (page) => page.getByRole("button", { name: "Add connection" }).click(),
   },

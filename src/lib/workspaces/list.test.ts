@@ -3,19 +3,8 @@ import type { Workspace } from "@/core/auth";
 import type { Driver } from "@/core/driver";
 import { readWorkspaceList } from "./list";
 
-const request = vi.hoisted(() => ({
-  headers: new Headers(),
-  cookies: new Map<string, string>(),
-}));
-vi.mock("next/headers", () => ({
-  headers: async () => request.headers,
-  cookies: async () => ({
-    get: (name: string) => {
-      const value = request.cookies.get(name);
-      return value === undefined ? undefined : { name, value };
-    },
-  }),
-}));
+const request = vi.hoisted(() => ({ headers: new Headers() }));
+vi.mock("next/headers", () => ({ headers: async () => request.headers }));
 
 const workspace = (id: string, issuable = true): Workspace => ({
   id,
@@ -27,14 +16,8 @@ const workspace = (id: string, issuable = true): Workspace => ({
 });
 const WORKSPACES = [workspace("ws1"), workspace("ws2"), workspace("ws3", false)];
 
-function driverListing(workspaces: Workspace[], tokenWorkspaceId?: string): Driver {
+function driverListing(workspaces: Workspace[]): Driver {
   return {
-    getAuth: () => ({
-      api: {
-        readWorkspaceToken: async () =>
-          tokenWorkspaceId === undefined ? null : { workspaceId: tokenWorkspaceId },
-      },
-    }),
     getWorkspaceDirectory: () => ({ list: async () => ({ ok: true, data: workspaces }) }),
     getConfig: () => ({
       auth: {
@@ -49,20 +32,16 @@ function driverListing(workspaces: Workspace[], tokenWorkspaceId?: string): Driv
 
 afterEach(() => {
   request.headers = new Headers();
-  request.cookies.clear();
 });
 
 describe("readWorkspaceList", () => {
-  it("opens the selected workspace", async () => {
-    request.cookies.set("studio.workspace", "ws2");
-
+  it("opens no workspace outside a scope", async () => {
     const listed = await readWorkspaceList(driverListing(WORKSPACES));
 
-    expect(listed.ok && listed.data).toMatchObject({ activeId: "ws2", linked: null });
+    expect(listed.ok && listed.data).toMatchObject({ activeId: null, linked: null });
   });
 
-  it("opens the workspace a link names over the selected one", async () => {
-    request.cookies.set("studio.workspace", "ws1");
+  it("opens the workspace the path names", async () => {
     request.headers = new Headers({ "x-studio-linked-workspace": "ws2" });
 
     const listed = await readWorkspaceList(driverListing(WORKSPACES));
@@ -76,23 +55,14 @@ describe("readWorkspaceList", () => {
   it.each([
     ["is not listed", "ws9"],
     ["cannot be issued a token", "ws3"],
-  ])("keeps the selected workspace when the linked one %s", async (_, linkedId) => {
-    request.cookies.set("studio.workspace", "ws2");
+  ])("opens no workspace when the path's one %s", async (_, linkedId) => {
     request.headers = new Headers({ "x-studio-linked-workspace": linkedId });
 
     const listed = await readWorkspaceList(driverListing(WORKSPACES));
 
     expect(listed.ok && listed.data).toMatchObject({
-      activeId: "ws2",
+      activeId: null,
       linked: { id: linkedId, available: false },
     });
-  });
-
-  it("opens the workspace of the token the request carries over the selected one", async () => {
-    request.cookies.set("studio.workspace", "ws2");
-
-    const listed = await readWorkspaceList(driverListing(WORKSPACES, "ws1"));
-
-    expect(listed.ok && listed.data).toMatchObject({ activeId: "ws1" });
   });
 });

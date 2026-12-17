@@ -59,7 +59,7 @@ Open <http://localhost:3000>. With no patients in the workspace yet, Studio send
 
 ## Models
 
-**Settings → Models** (`/settings/models`), opened from **Settings** at the bottom of the sidebar, manages the providers the chat can use. Only the chat needs one; Anthropic and OpenAI are supported.
+The **Models** page (`/<org>/models`), opened from **Models** in the sidebar, manages the providers the chat can use. Only the chat needs one; Anthropic and OpenAI are supported.
 
 - **Connections**: a provider and its API key. Studio encrypts the key with `STUDIO_SECRET_KEY` before storing it and never sends it back to the browser; the page shows only its last four characters. Leave the key empty when editing to keep it.
 - **Test**: makes a one-token call with one tool attached, since the chat needs tool calling, and shows whether it passed.
@@ -70,7 +70,7 @@ Each chat has a model picker in its header, listing every connection's models as
 
 ## Configuration
 
-Every variable is read server-side; none are exposed to the browser.
+Every variable is read server-side. Only the `FARO_*` variables of [browser monitoring](#browser-monitoring) reach the browser.
 
 ### Required
 
@@ -89,10 +89,25 @@ Every Clinia workspace is secured, so all three variables above are required and
 | `STUDIO_DATABASE_URL`        | `file:./.data/studio-db` | Database holding chat history for the sidebar and reopening. `file:<path>` opens an embedded [PGlite](https://pglite.dev) database, used by one process at a time; `postgres://…` connects to a Postgres server. Studio migrates a PGlite database when it starts; migrate a Postgres one with `pnpm cli deps migrate`.                                                                                                                                               |
 | `STUDIO_SECRET_KEY`          | generated with PGlite    | Base64 of 32 random bytes (`pnpm cli secrets generate-key`), the key that encrypts the secrets Studio stores, such as model API keys. Required when `STUDIO_DATABASE_URL` is a Postgres server, and the same on every Studio process that shares it. With PGlite and no key set, Studio generates `secret.key` beside the database and reuses it. A lost key leaves stored secrets unreadable; to change it, see [Rotating the secret key](#rotating-the-secret-key). |
 | `STUDIO_SECRET_KEY_PREVIOUS` | none                     | Comma-separated keys being retired. Secrets sealed with them still open, and Studio seals them again with `STUDIO_SECRET_KEY` when it starts.                                                                                                                                                                                                                                                                                                                         |
+| `STUDIO_ORG_SLUG`            | `local`                  | Slug of your workspace's organization, the first segment of every page's path, as in `/<org-slug>/workspaces/<workspace-id>/…` and `/<org-slug>/models`. The workspace id comes from your credentials, else from `CLINIA_CONTEXT_ENGINE_API_URL`. Pages opened without these segments, such as `/`, redirect to them.                                                                                                                                                 |
 
 ### Telemetry
 
 Studio exports traces, metrics and logs over OpenTelemetry (OTLP/HTTP) when `OTEL_EXPORTER_OTLP_ENDPOINT` is set, and exports nothing without it; it then writes its logs to stdout as JSON lines. The exporters read the standard `OTEL_EXPORTER_OTLP_*` variables, such as `OTEL_EXPORTER_OTLP_HEADERS` for an API key, and `OTEL_RESOURCE_ATTRIBUTES`. Every signal carries `service.name` = `Clinia Context Engine Studio`. No signal carries an access token, a refresh token, an authorization code or a cookie value. Trace spans carry request paths, which include patient ids, and the workspace's `tenant.id`; metrics carry no patient or user id. With export on, logs go to OTLP only, not to stdout, and carry `audience` = `application`.
+
+### Browser monitoring
+
+Studio reports browser errors, web vitals, page views and traces to a [Grafana Faro](https://grafana.com/docs/grafana-cloud/monitor-applications/frontend-observability/) collector when `FARO_URL` is set. Without it, the browser loads no Faro code and sends nothing.
+
+| Variable           | Default                                         |                                                                                                                                                   |
+| ------------------ | ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `FARO_URL`         | unset                                           | The collector URL, such as `https://<your-faro-collector>/collect/<app-key>`. Its origin is added to the Content-Security-Policy's `connect-src`. |
+| `FARO_NAME`        | `Clinia Context Engine Studio`                  | The app name on every event.                                                                                                                      |
+| `FARO_NAMESPACE`   | `context-engine-studio`                         | The app namespace on every event.                                                                                                                 |
+| `FARO_ENVIRONMENT` | `production`, or `development` under `pnpm dev` | The environment on every event.                                                                                                                   |
+| `FARO_DEBUG`       | `false`                                         | Verbose Faro SDK logging in the browser console.                                                                                                  |
+
+The server reads these at startup and hands them to the browser, so one build serves any collector. Every event carries the studio's version as its app version and release. Pages are named by their route, such as `/[org]/workspaces/[workspace]/patients/[patientId]`, never by their ids. Before an event leaves the browser, Studio drops the message of every error, keeping its type and stack, reduces every URL and path to its route, without query or hash, drops values under cookie, authorization and token keys, and replaces tokens, emails, FHIR references and ids in the rest of its text. Console output is not captured. Trace headers go to Studio's own origin only, so its server spans join the browser's traces when [telemetry](#telemetry) is on.
 
 ### Rotating the secret key
 

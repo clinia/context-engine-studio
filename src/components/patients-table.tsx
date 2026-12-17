@@ -32,6 +32,8 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { patientLabel, usePatient } from "@/contexts/patient-provider";
+import { useScope } from "@/hooks/use-scope";
+import { patientHref } from "@/lib/routes";
 
 /** Search param holding the query, so it survives a reload and the back button. */
 const QUERY_PARAM = "q";
@@ -48,6 +50,7 @@ export function PatientsTable() {
   const t = useTranslations("patientsTable");
   const tSwitcher = useTranslations("patientSwitcher");
   const router = useRouter();
+  const scope = useScope();
   const searchParams = useSearchParams();
   const { patients, unavailable } = usePatient();
   const [query, setQuery] = React.useState(() => searchParams.get(QUERY_PARAM) ?? "");
@@ -69,7 +72,7 @@ export function PatientsTable() {
     return matching.toSorted((a, b) => sign * patientLabel(a).localeCompare(patientLabel(b)));
   }, [patients, needle, order]);
 
-  const open = (registryKey: string) => router.push(`/patients/${encodeURIComponent(registryKey)}`);
+  const open = (registryKey: string) => router.push(patientHref(scope, registryKey));
 
   const changeQuery = (next: string) => {
     setQuery(next);

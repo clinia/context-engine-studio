@@ -21,6 +21,8 @@ export type SingleEngineConfig = {
   apiUrl: string;
   /** `undefined` when `CLINIA_CONTEXT_ENGINE_INSECURE=true`. */
   credentials: ClientCredentialsConfig | undefined;
+  /** The first segment of every page's path; a placeholder when `undefined`. */
+  orgSlug?: string;
 };
 
 /**
@@ -69,7 +71,11 @@ function authFromEnv(env: Env): AuthConfig {
   if (!env.STUDIO_AUTH_ENABLED) {
     return {
       enabled: false,
-      engine: { apiUrl: env.CLINIA_CONTEXT_ENGINE_API_URL, credentials: credentialsFromEnv(env) },
+      engine: {
+        apiUrl: env.CLINIA_CONTEXT_ENGINE_API_URL,
+        credentials: credentialsFromEnv(env),
+        orgSlug: env.STUDIO_ORG_SLUG,
+      },
     };
   }
   return {

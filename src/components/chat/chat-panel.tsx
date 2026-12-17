@@ -5,21 +5,21 @@ import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport } from "ai";
 import { useTranslations } from "next-intl";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
 
 import { ChatMessage, MessageRow, sumUsage, TokenUsage } from "@/components/chat/chat-message";
 import { ChatModelPicker } from "@/components/chat/chat-model-picker";
 import { Composer } from "@/components/chat/composer";
 import { ToolInspectorProvider } from "@/components/chat/tool-inspector";
-import { NavActions } from "@/components/nav-actions";
 import { PageHeader } from "@/components/page-header";
 import { PatientBreadcrumb } from "@/components/patient-breadcrumb";
-import { settingsHref } from "@/components/settings/settings-sidebar";
+import { PatientPageActions } from "@/components/patient-page-actions";
 import { saveChat } from "@/lib/chat/actions";
 import { emitChatsChanged } from "@/lib/chat/events";
 import type { ChatUIMessage } from "@/lib/chat-types";
 import { listChatModels } from "@/lib/models/actions";
 import type { ChatModelChoice, ChatModelOptions } from "@/lib/models/types";
+import { useScope } from "@/hooks/use-scope";
+import { modelsHref, patientChatHref } from "@/lib/routes";
 import { WandStarsIcon } from "@/components/ui/icons/wand-stars";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { buttonVariants } from "@/components/ui/button";
@@ -65,7 +65,8 @@ export function ChatPanel({ patientId, chatId, initialMessages, initialModel }: 
   const [input, setInput] = React.useState("");
   const [model, setModel] = React.useState(initialModel);
   const [modelOptions, setModelOptions] = React.useState<ChatModelOptions | null>(null);
-  const setUpModelHref = settingsHref("/settings/models", usePathname());
+  const scope = useScope();
+  const setUpModelHref = modelsHref(scope.org);
   const bottomRef = React.useRef<HTMLDivElement>(null);
   const scrollRef = React.useRef<HTMLDivElement>(null);
   // Whether the viewport is pinned to the bottom; drives whether we auto-follow.
@@ -74,10 +75,10 @@ export function ChatPanel({ patientId, chatId, initialMessages, initialModel }: 
   const transport = React.useMemo(
     () =>
       new DefaultChatTransport({
-        api: `/api/patients/${encodeURIComponent(patientId)}/chat`,
+        api: patientChatHref(scope, patientId),
         body: { chatId },
       }),
-    [patientId, chatId],
+    [scope, patientId, chatId],
   );
 
   const { messages, sendMessage, status, error, stop } = useChat<ChatUIMessage>({
@@ -179,12 +180,16 @@ export function ChatPanel({ patientId, chatId, initialMessages, initialModel }: 
                 onChange={setModel}
                 disabled={isBusy}
               />
-              <NavActions />
+              <PatientPageActions />
             </>
           }
         />
 
-        <div ref={scrollRef} onScroll={handleScroll} className="flex-1 overflow-y-auto">
+        <div
+          ref={scrollRef}
+          onScroll={handleScroll}
+          className="scrollbar-visible flex-1 overflow-y-auto"
+        >
           <div className="mx-auto w-full max-w-3xl px-6 py-8">
             {messages.length === 0 && noConnection ? (
               <Empty className="pt-10">

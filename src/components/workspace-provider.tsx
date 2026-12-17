@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 
@@ -14,20 +14,29 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from "@/components/ui/empty";
-import { ArrowOutwardIcon } from "@/components/ui/icons/arrow-outward";
 import { StacksIcon } from "@/components/ui/icons/stacks";
 import type { Workspace, WorkspaceListError } from "@/core/auth";
-import { AUTH_BASE_PATH, SIGN_IN_PATH, WORKSPACE_PARAM } from "@/core/auth/constants";
+import { AUTH_BASE_PATH, SIGN_IN_PATH } from "@/core/auth/constants";
 import { attempt } from "@/lib/result";
 import {
+  isSelectionPath,
+  parseOrgPath,
+  parseScopedPath,
+  patientsHref,
+  scopeHref,
+  UNAVAILABLE_CAUSES,
+  UNAVAILABLE_PARAM,
+  type UnavailableCause,
+} from "@/lib/routes";
+import {
   listWorkspaces,
-  selectWorkspace,
   type WorkspaceList,
   type WorkspaceListResult,
 } from "@/lib/workspaces/actions";
 import {
   installRenderedWorkspaceFetch,
   setRenderedWorkspace,
+  SESSION_UNCONFIRMED_EVENT,
   WORKSPACE_CHANGED_EVENT,
 } from "@/lib/workspaces/rendered-workspace-fetch";
 
@@ -43,15 +52,35 @@ export type WorkspacesState =
   | {
       status: "ready";
       workspaces: Workspace[];
+      /** Already the target while a switch is in flight. */
       active: Workspace | null;
+      /** The target while a switch is in flight, else `null`. */
+      switching: Workspace | null;
+      /** Does nothing for the active workspace, one not in `workspaces`, or while a switch is in flight. */
       select: (workspaceId: string) => void;
       consoleUrl: string;
     };
 
 const WorkspaceContext = React.createContext<WorkspacesState>({ status: "disabled" });
+const RenderedWorkspaceContext = React.createContext<string | null>(null);
 
 export function useWorkspaces(): WorkspacesState {
   return React.useContext(WorkspaceContext);
+}
+
+/** `true` while a workspace switch is in flight; `false` outside a ready provider. */
+export function useWorkspaceSwitching(): boolean {
+  const state = useWorkspaces();
+  return state.status === "ready" && state.switching !== null;
+}
+
+/**
+ * The id to key workspace-scoped client state on: the workspace the path names, or `"default"`
+ * without one or with sign-in disabled.
+ * - Changes when the navigation to another workspace commits.
+ */
+export function useWorkspaceKey(): string {
+  return React.useContext(RenderedWorkspaceContext) ?? "default";
 }
 
 type Loaded =
@@ -65,16 +94,12 @@ const REAUTH_WINDOW_MS = 60_000;
 const REAUTH_STORAGE_ITEM = "studio.workspace-gate.reauth";
 
 /**
- * Provides the workspace list read for this request to {@link useWorkspaces}, or shows a page
- * pointing to the console when there are none.
- * - When the list could not be read, renders `children`, shows a toast with a retry, or sends the
- *   browser to sign-in when the session can no longer read it.
- * - After a `?workspace=` link, remembers the linked workspace, or says it cannot be opened, then
- *   removes the param from the URL so a later switch holds on reload.
- * - Tags server action and route handler calls with the workspace this page was rendered for, and
- *   offers a reload when one is rejected because another tab switched workspace.
- * - Follows `initial` when the server renders again, such as after `router.refresh()`.
- * - Leaves the `/auth` pages alone.
+ * Provides the request's workspace list to {@link useWorkspaces}; with none, shows a console link
+ * instead of the page, except on the pages that list workspaces.
+ * - A list error shows a toast with a retry, or sends the browser to sign-in once.
+ * - Shows the toast for `?unavailable=<cause>`, then removes that param.
+ * - Offers a reload when another tab switched workspace, or when the session needs confirming.
+ *   Leaves the `/auth` pages alone.
  */
 export function WorkspaceProvider({
   initial,
@@ -93,9 +118,12 @@ export function WorkspaceProvider({
     setRendered(initial);
     setLoaded(fromResult(initial));
   }
-  const renderedId = initial.ok ? (initial.data?.activeId ?? null) : null;
+  // The path names the workspace: the root layout keeps its first list across client navigations.
+  const pathWorkspaceId = parseScopedPath(pathname)?.scope.workspace ?? null;
+  const renderedId = initial.ok && initial.data ? pathWorkspaceId : null;
 
-  React.useEffect(() => {
+  // A layout effect, so the header is set before a new page's own effects fetch.
+  React.useLayoutEffect(() => {
     installRenderedWorkspaceFetch();
     setRenderedWorkspace(renderedId);
   }, [renderedId]);
@@ -107,10 +135,19 @@ export function WorkspaceProvider({
         duration: Infinity,
         action: { label: t("reload"), onClick: () => window.location.reload() },
       });
+    const onUnconfirmed = () =>
+      toast.error(t("sessionUnconfirmed"), {
+        id: SESSION_UNCONFIRMED_EVENT,
+        duration: Infinity,
+        action: { label: t("reload"), onClick: () => window.location.reload() },
+      });
     window.addEventListener(WORKSPACE_CHANGED_EVENT, onChanged);
-    return () => window.removeEventListener(WORKSPACE_CHANGED_EVENT, onChanged);
+    window.addEventListener(SESSION_UNCONFIRMED_EVENT, onUnconfirmed);
+    return () => {
+      window.removeEventListener(WORKSPACE_CHANGED_EVENT, onChanged);
+      window.removeEventListener(SESSION_UNCONFIRMED_EVENT, onUnconfirmed);
+    };
   }, [t]);
-  const [linked] = React.useState(() => (initial.ok ? (initial.data?.linked ?? null) : null));
 
   const retry = React.useCallback(() => {
     setLoaded({ status: "loading" });
@@ -119,72 +156,127 @@ export function WorkspaceProvider({
     );
   }, []);
 
+  // The list is read once per page load; a workspace or organization added since is missing from it.
+  const pathOrg = parseScopedPath(pathname)?.scope.org ?? parseOrgPath(pathname)?.org ?? null;
+  const refreshedFor = React.useRef<string | null>(null);
+  React.useEffect(() => {
+    if (loaded.status !== "ready" || refreshedFor.current === pathname) return;
+    const { workspaces } = loaded.list;
+    const missing =
+      (pathWorkspaceId !== null && !workspaces.some(({ id }) => id === pathWorkspaceId)) ||
+      (pathOrg !== null && !workspaces.some(({ org }) => org.slug === pathOrg));
+    if (!missing) return;
+    refreshedFor.current = pathname;
+    void attempt(listWorkspaces()).then((result) => {
+      if (result.ok) setLoaded(fromResult(result));
+    });
+  }, [loaded, pathname, pathWorkspaceId, pathOrg]);
+
   React.useEffect(() => {
     if (onAuthPage || loaded.status !== "failed") return;
     if (loaded.error === "unauthenticated" && startReauth()) return;
+    // The selection page shows its own list error.
+    if (isSelectionPath(pathname)) return;
     toast.error(t(loaded.error === "workspaces_rate_limited" ? "listRateLimited" : "listFailed"), {
       action: { label: t("retry"), onClick: retry },
     });
-  }, [onAuthPage, loaded, retry, t]);
+  }, [onAuthPage, loaded, pathname, retry, t]);
 
-  React.useEffect(() => {
-    if (!linked) return;
-    const url = new URL(window.location.href);
-    url.searchParams.delete(WORKSPACE_PARAM);
-    window.history.replaceState(null, "", url);
-    if (!linked.available) {
-      toast.error(t("linkUnavailable"));
-      return;
-    }
-    void attempt(selectWorkspace(linked.id)).then((result) => {
-      if (!result.ok) toast.error(t("selectFailed"));
-    });
-  }, [linked, t]);
-
-  const activeId = loaded.status === "ready" ? loaded.list.activeId : null;
+  const [pending, startTransition] = React.useTransition();
+  const [switchingId, setSwitchingId] = React.useState<string | null>(null);
   const select = React.useCallback(
     (workspaceId: string) => {
-      const previous = activeId;
-      setActiveId(setLoaded, workspaceId);
-      void attempt(selectWorkspace(workspaceId)).then((result) => {
-        if (result.ok) {
-          // A patient belongs to one workspace; other pages render again against the new one.
-          if (pathname.startsWith("/patients/")) router.push("/");
-          else router.refresh();
-          return;
-        }
-        setActiveId(setLoaded, previous);
-        toast.error(t("selectFailed"));
-      });
+      if (pending || loaded.status !== "ready" || workspaceId === pathWorkspaceId) return;
+      const workspace = loaded.list.workspaces.find((candidate) => candidate.id === workspaceId);
+      if (!workspace) return;
+      setSwitchingId(workspaceId);
+      const target = targetAfterSwitch(pathname, workspace);
+      startTransition(() => router.push(target));
     },
-    [activeId, pathname, router, t],
+    [loaded, pathname, pathWorkspaceId, pending, router],
   );
 
   const value = React.useMemo<WorkspacesState>(() => {
     if (onAuthPage) return { status: "disabled" };
     switch (loaded.status) {
-      case "ready":
+      case "ready": {
+        const { workspaces } = loaded.list;
+        const switching =
+          (pending && workspaces.find((workspace) => workspace.id === switchingId)) || null;
         return {
           status: "ready",
-          workspaces: loaded.list.workspaces,
+          workspaces,
           active:
-            loaded.list.workspaces.find((workspace) => workspace.id === loaded.list.activeId) ??
-            null,
+            switching ?? workspaces.find((workspace) => workspace.id === pathWorkspaceId) ?? null,
+          switching,
           select,
           consoleUrl: loaded.list.consoleUrl,
         };
+      }
       case "failed":
         return { status: "failed", retry };
       default:
         return loaded;
     }
-  }, [onAuthPage, loaded, select, retry]);
+  }, [onAuthPage, loaded, pathWorkspaceId, pending, switchingId, select, retry]);
 
   if (onAuthPage) return children;
-  if (loaded.status === "ready" && loaded.list.workspaces.length === 0) {
-    return <NoWorkspaces consoleUrl={loaded.list.consoleUrl} />;
+  if (
+    loaded.status === "ready" &&
+    loaded.list.workspaces.length === 0 &&
+    pathname !== "/" &&
+    !parseOrgPath(pathname)
+  ) {
+    return (
+      <>
+        <UnavailableToast />
+        <NoWorkspaces consoleUrl={loaded.list.consoleUrl} />
+      </>
+    );
   }
-  return <WorkspaceContext.Provider value={value}>{children}</WorkspaceContext.Provider>;
+  return (
+    <WorkspaceContext.Provider value={value}>
+      <RenderedWorkspaceContext.Provider value={renderedId}>
+        <UnavailableToast />
+        {children}
+      </RenderedWorkspaceContext.Provider>
+    </WorkspaceContext.Provider>
+  );
+}
+
+/**
+ * Where the browser goes after switching to `workspace` from `pathname`: the same page in the new
+ * workspace, or its patients from a patient's page or from outside a workspace.
+ */
+export function targetAfterSwitch(pathname: string, workspace: Workspace): string {
+  const scope = { org: workspace.org.slug, workspace: workspace.id };
+  const scoped = parseScopedPath(pathname);
+  // A patient belongs to one workspace.
+  if (!scoped || scoped.rest === "" || scoped.rest.startsWith("/patients/")) {
+    return patientsHref(scope);
+  }
+  return scopeHref(scope, scoped.rest);
+}
+
+/**
+ * Says why a workspace could not be opened while the URL has `?unavailable=<cause>`, then removes
+ * only that param.
+ */
+function UnavailableToast() {
+  const t = useTranslations("workspaceSelection.unavailable");
+  const pathname = usePathname();
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const cause = searchParams.get(UNAVAILABLE_PARAM);
+  React.useEffect(() => {
+    if (cause === null) return;
+    const known = (UNAVAILABLE_CAUSES as readonly string[]).includes(cause);
+    toast.error(t(known ? (cause as UnavailableCause) : "generic"), { id: UNAVAILABLE_PARAM });
+    const rest = new URLSearchParams(searchParams);
+    rest.delete(UNAVAILABLE_PARAM);
+    router.replace(rest.size > 0 ? `${pathname}?${rest}` : pathname, { scroll: false });
+  }, [cause, pathname, router, searchParams, t]);
+  return null;
 }
 
 function fromResult(result: WorkspaceListResult): Loaded {
@@ -207,15 +299,6 @@ function startReauth(): boolean {
   return true;
 }
 
-function setActiveId(
-  setLoaded: React.Dispatch<React.SetStateAction<Loaded>>,
-  activeId: string | null,
-) {
-  setLoaded((current) =>
-    current.status === "ready" ? { ...current, list: { ...current.list, activeId } } : current,
-  );
-}
-
 function NoWorkspaces({ consoleUrl }: { consoleUrl: string }) {
   const t = useTranslations("workspaceGate");
   return (
@@ -231,7 +314,6 @@ function NoWorkspaces({ consoleUrl }: { consoleUrl: string }) {
         <EmptyContent>
           <a href={consoleUrl} className={buttonVariants()}>
             {t("createInConsole")}
-            <ArrowOutwardIcon />
           </a>
         </EmptyContent>
       </Empty>

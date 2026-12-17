@@ -7,7 +7,7 @@ import { NavUser } from "@/components/nav-user";
 import { SidebarProvider } from "@/components/ui/sidebar";
 import messages from "../../messages/en.json";
 
-const actions = vi.hoisted(() => ({ getAccount: vi.fn(), signOut: vi.fn() }));
+const actions = vi.hoisted(() => ({ getAccount: vi.fn() }));
 vi.mock("@/lib/account/actions", () => actions);
 const toast = vi.hoisted(() => ({ error: vi.fn() }));
 vi.mock("sonner", () => ({ toast }));
@@ -19,6 +19,7 @@ const ACCOUNT = {
   image: null,
   profileUrl: "https://console.example.test/account",
   securityUrl: "https://console.example.test/account/security",
+  signOutUrl: "https://console.example.test/auth/sign-out",
 };
 
 function renderNavUser() {
@@ -69,39 +70,41 @@ describe("NavUser", () => {
     expect(trigger.textContent).toContain("AE");
   });
 
-  it("links the profile and security pages to the console", async () => {
+  it("links the profile and security pages to the console, in the same tab", async () => {
     renderNavUser();
     await openMenu();
 
-    expect((await screen.findByRole("menuitem", { name: t.profile })).getAttribute("href")).toBe(
-      ACCOUNT.profileUrl,
-    );
-    expect(screen.getByRole("menuitem", { name: t.security }).getAttribute("href")).toBe(
-      ACCOUNT.securityUrl,
-    );
+    const profile = await screen.findByRole("menuitem", { name: t.profile });
+    const security = screen.getByRole("menuitem", { name: t.security });
+    expect(profile.getAttribute("href")).toBe(ACCOUNT.profileUrl);
+    expect(security.getAttribute("href")).toBe(ACCOUNT.securityUrl);
+    for (const item of [profile, security]) {
+      expect(item.getAttribute("target")).toBeNull();
+      expect(item.getAttribute("rel")).toBeNull();
+    }
   });
 
-  it("signs out, then goes to the page the action returns", async () => {
+  it("ends the studio session, then goes to the console's sign-out page", async () => {
     const assign = vi.fn();
     vi.stubGlobal("location", { ...window.location, assign });
-    actions.signOut.mockResolvedValue({
-      ok: true,
-      data: "https://console.example.test/auth/sign-out",
-    });
+    const fetch = vi.fn(async () => new Response(JSON.stringify({ success: true })));
+    vi.stubGlobal("fetch", fetch);
     renderNavUser();
     await openMenu();
 
     fireEvent.click(await screen.findByRole("menuitem", { name: t.signOut }));
 
-    await waitFor(() =>
-      expect(assign).toHaveBeenCalledWith("https://console.example.test/auth/sign-out"),
-    );
+    await waitFor(() => expect(assign).toHaveBeenCalledWith(ACCOUNT.signOutUrl));
+    expect(fetch).toHaveBeenCalledWith("/auth/sign-out", { method: "POST" });
   });
 
-  it("stays on the studio when the studio sign-out fails", async () => {
+  it.each([
+    ["refuses it", () => Promise.resolve(new Response(null, { status: 403 }))],
+    ["cannot be reached", () => Promise.reject(new TypeError("offline"))],
+  ])("stays on the studio when the studio sign-out %s", async (_, answer) => {
     const assign = vi.fn();
     vi.stubGlobal("location", { ...window.location, assign });
-    actions.signOut.mockResolvedValue({ ok: false, error: "sign_out_failed" });
+    vi.stubGlobal("fetch", vi.fn(answer));
     renderNavUser();
     await openMenu();
 
@@ -111,11 +114,22 @@ describe("NavUser", () => {
     expect(assign).not.toHaveBeenCalled();
   });
 
+  it("shows the last account at once when mounted again, while it reads it again", async () => {
+    renderNavUser();
+    await screen.findByTestId("nav-user-trigger");
+    cleanup();
+    actions.getAccount.mockReturnValue(new Promise(() => {}));
+
+    renderNavUser();
+
+    expect(screen.getByTestId("nav-user-trigger").textContent).toContain("Ada Lovelace");
+  });
+
   it("renders nothing when sign-in is disabled", async () => {
     actions.getAccount.mockResolvedValue(null);
     renderNavUser();
 
     await waitFor(() => expect(actions.getAccount).toHaveBeenCalled());
-    expect(screen.queryByTestId("nav-user-trigger")).toBeNull();
+    await waitFor(() => expect(screen.queryByTestId("nav-user-trigger")).toBeNull());
   });
 });

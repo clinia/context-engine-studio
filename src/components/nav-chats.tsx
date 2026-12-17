@@ -36,6 +36,8 @@ import { usePatient } from "@/contexts/patient-provider";
 import { listChats, renameChat } from "@/lib/chat/actions";
 import { onChatsChanged } from "@/lib/chat/events";
 import { attempt } from "@/lib/result";
+import { useScope } from "@/hooks/use-scope";
+import { patientHref } from "@/lib/routes";
 import type { ChatSummary } from "@/persistence/chat-repository";
 import { ArrowOutwardIcon } from "@/components/ui/icons/arrow-outward";
 import { DeleteIcon } from "@/components/ui/icons/delete";
@@ -194,7 +196,7 @@ function ChatRow({
 
 /**
  * "Chats" sidebar group: the active patient's saved chats, most-recent-first,
- * each linking back to `/patients/{patientId}/chat/{chatId}` to reopen and
+ * each linking back to its chat page to reopen and
  * continue the conversation. Keyed by patient in the sidebar, so switching
  * patients remounts it with fresh state; it also refetches when the open chat
  * changes so a just-continued chat resurfaces at the top.
@@ -205,6 +207,7 @@ export function NavChats() {
   const { activePatient } = usePatient();
   const t = useTranslations("navChats");
   const params = useParams<{ id?: string }>();
+  const scope = useScope();
   const patientId = activePatient?.registryKey ?? null;
   const currentId = params?.id;
   const router = useRouter();
@@ -237,7 +240,7 @@ export function NavChats() {
 
   if (!patientId) return null;
 
-  const chatHref = (chatId: string) => `/patients/${encodeURIComponent(patientId)}/chat/${chatId}`;
+  const chatHref = (chatId: string) => patientHref(scope, patientId, `chats/${chatId}`);
 
   const setTitle = (chatId: string, title: string) =>
     setState((current) =>
@@ -266,7 +269,7 @@ export function NavChats() {
         ? { ...current, chats: current.chats.filter(({ chatId }) => chatId !== chat.chatId) }
         : current,
     );
-    if (chat.chatId === currentId) router.push(`/patients/${encodeURIComponent(patientId)}`);
+    if (chat.chatId === currentId) router.push(patientHref(scope, patientId));
   };
 
   return (

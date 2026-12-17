@@ -49,7 +49,7 @@ function ToolDetailPanel({ part, onClose }: { part: DynamicToolUIPart; onClose: 
           <CloseIcon />
         </Button>
       </header>
-      <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4">
+      <div className="scrollbar-visible flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4">
         <Section label={t("inputLabel")}>{formatJson(part.input)}</Section>
         <Section label={t("outputLabel")}>
           {part.state === "output-available"

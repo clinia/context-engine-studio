@@ -7,7 +7,7 @@ import { AddPatientDataButton } from "@/components/add-patient-data-dialog";
 import { IngestionDetailPanel } from "@/components/ingestions/ingestion-detail-panel";
 import { IngestionsTable } from "@/components/ingestions/ingestions-table";
 import { IngestionStatusBadge } from "@/components/ingestions/ingestion-status-badge";
-import { NavActions } from "@/components/nav-actions";
+import { PatientPageActions } from "@/components/patient-page-actions";
 import { PageHeader } from "@/components/page-header";
 import { PatientBreadcrumb } from "@/components/patient-breadcrumb";
 import { RefreshControl } from "@/components/refresh-control";
@@ -207,7 +207,7 @@ export function IngestionsView() {
               autoRefreshLabel={t("autoRefresh")}
               offLabel={t("autoRefreshOff")}
             />
-            <NavActions />
+            <PatientPageActions />
           </>
         }
       />

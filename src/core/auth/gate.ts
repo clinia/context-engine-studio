@@ -1,5 +1,6 @@
 import { getSessionCookie } from "better-auth/cookies";
 import { NextResponse, type NextRequest } from "next/server";
+import { pagePath } from "@/core/scope-resolution/scope-redirect";
 import { COOKIE_PREFIX, SIGN_IN_PATH } from "./constants";
 
 /**
@@ -14,6 +15,6 @@ export function gate(request: NextRequest): NextResponse | undefined {
 /** Redirects to sign-in, with a `returnTo` of the requested path. */
 export function redirectToSignIn(request: NextRequest): NextResponse {
   const signIn = new URL(SIGN_IN_PATH, request.url);
-  signIn.searchParams.set("returnTo", `${request.nextUrl.pathname}${request.nextUrl.search}`);
+  signIn.searchParams.set("returnTo", pagePath(request));
   return NextResponse.redirect(signIn);
 }

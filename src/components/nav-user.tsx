@@ -2,7 +2,6 @@
 
 import * as React from "react";
 import { useTranslations } from "next-intl";
-import { toast } from "sonner";
 
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import {
@@ -24,8 +23,8 @@ import {
   SidebarMenuItem,
   useSidebar,
 } from "@/components/ui/sidebar";
-import { getAccount, signOut, type Account } from "@/lib/account/actions";
-import { attempt } from "@/lib/result";
+import { useSignOut } from "@/hooks/use-sign-out";
+import { getAccount, type Account } from "@/lib/account/actions";
 
 function initials(label: string): string {
   return label
@@ -53,17 +52,24 @@ function UserSummary({ account }: { account: Account }) {
   );
 }
 
-/** The signed-in user's menu; renders nothing until the account is read, and when sign-in is disabled. */
+/** The last account read, so a remounted menu shows at once while it reads it again. */
+let lastAccount: Account | null = null;
+
+/**
+ * The signed-in user's menu; renders nothing until the account is first read, and when sign-in is
+ * disabled.
+ */
 export function NavUser() {
   const t = useTranslations("navUser");
   const { isMobile } = useSidebar();
-  const [account, setAccount] = React.useState<Account | null>(null);
-  const [signingOut, setSigningOut] = React.useState(false);
+  const [account, setAccount] = React.useState<Account | null>(() => lastAccount);
+  const { signingOut, signOut } = useSignOut(account?.signOutUrl);
 
   React.useEffect(() => {
     let cancelled = false;
     getAccount().then(
       (next) => {
+        lastAccount = next;
         if (!cancelled) setAccount(next);
       },
       () => undefined,
@@ -74,15 +80,6 @@ export function NavUser() {
   }, []);
 
   if (!account) return null;
-
-  const handleSignOut = () => {
-    setSigningOut(true);
-    void attempt(signOut(), () => "sign_out_failed" as const).then((result) => {
-      if (result.ok) return window.location.assign(result.data);
-      setSigningOut(false);
-      toast.error(t("signOutFailed"));
-    });
-  };
 
   return (
     <SidebarMenu>
@@ -125,7 +122,7 @@ export function NavUser() {
               </DropdownMenuItem>
             </DropdownMenuGroup>
             <DropdownMenuSeparator />
-            <DropdownMenuItem disabled={signingOut} onClick={handleSignOut}>
+            <DropdownMenuItem disabled={signingOut} onClick={signOut}>
               <LogoutIcon />
               {signingOut ? t("signingOut") : t("signOut")}
             </DropdownMenuItem>

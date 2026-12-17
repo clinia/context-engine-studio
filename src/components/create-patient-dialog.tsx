@@ -13,6 +13,8 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { useIngestionStartedToast } from "@/hooks/use-ingestion-started-toast";
+import { useScope } from "@/hooks/use-scope";
+import { patientHref } from "@/lib/routes";
 
 /** Creates a patient from a folder of files, then opens it. */
 export function CreatePatientDialog({
@@ -24,6 +26,7 @@ export function CreatePatientDialog({
 }) {
   const t = useTranslations("patientIngest");
   const router = useRouter();
+  const scope = useScope();
   // The form is sending, or waiting for the user to continue: closing would lose its marks.
   const [formLocked, setFormLocked] = React.useState(false);
   const notifyIngestionStarted = useIngestionStartedToast();
@@ -31,7 +34,7 @@ export function CreatePatientDialog({
   const handleCreated = (patientId: string, accepted: number) => {
     onOpenChange(false);
     notifyIngestionStarted(patientId, accepted);
-    router.push(`/patients/${encodeURIComponent(patientId)}`);
+    router.push(patientHref(scope, patientId));
   };
 
   return (

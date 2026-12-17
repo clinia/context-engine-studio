@@ -102,7 +102,7 @@ export function VfsFileViewer() {
 
   return (
     <div className="relative flex min-h-0 flex-1">
-      <div className="flex min-w-0 flex-1 flex-col gap-4 overflow-auto px-4 py-6">
+      <div className="scrollbar-visible flex min-w-0 flex-1 flex-col gap-4 overflow-auto px-4 py-6">
         <div className="mx-auto flex w-full max-w-3xl flex-col gap-3">
           <div className="flex items-start gap-3">
             <div className="flex min-w-0 flex-1 flex-col gap-0.5">

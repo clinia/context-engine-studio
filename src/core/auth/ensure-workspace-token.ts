@@ -12,6 +12,7 @@ import {
   workspaceTokenMintErrorType,
 } from "@/core/observability/metrics";
 import { attempt, err, errorMessage, ok, type Result } from "@/lib/result";
+import type { Scope } from "@/lib/routes";
 import type { Auth } from "./auth";
 import {
   isFresh,
@@ -23,7 +24,7 @@ import {
   type WorkspaceTokenError,
 } from "./workspace-token";
 import {
-  activeWorkspace,
+  isOpenable,
   type Workspace,
   type WorkspaceDirectory,
   type WorkspaceListError,
@@ -73,41 +74,21 @@ type WorkspaceTokenAuth = {
 /** Asked by a page that needs a workspace grant. */
 export type WorkspaceAuthorization = { resources: string[]; target: WorkspaceTarget };
 
-/** Each refused refresh leaves its workspace out of the next try; bounds the tries per request. */
-const MAX_SWITCH_ATTEMPTS = 3;
-
 /**
- * Makes sure the request carries a fresh token for the first issuable workspace in `preferred`,
- * else the first issuable one.
- * - With `keepCurrent`, a request already carrying a token keeps its workspace, whatever
- *   `preferred` says; when that workspace's token cannot be refreshed, it fails as the refresh
- *   did, without the token, and never switches.
- * - A fresh token for that workspace is kept with no I/O; otherwise the workspace grant is
- *   refreshed for it.
- * - Fails with `authorization_required`, and the resources to authorize in `authorize`, when no
- *   workspace grant covers the workspace: only a browser redirect gets a grant.
- * - A workspace refused in the last minute is left out. A workspace refused while switching is
- *   left out too, and the next one is tried. A refused preferred workspace stops the fallback to
- *   the first issuable one, failing with `workspace_forbidden`.
- * - Fails with `workspace_not_found` when the user has no issuable workspace, with
- *   `unauthenticated` when the request carries no session or no OAuth account, and with
- *   `token_unavailable` when the login token could not be refreshed.
- * - On a failure to switch workspace, the token for the previous one is expired, so the request
- *   never reaches a workspace other than the one asked for.
- * - Each refresh rotates the refresh token: the caller sends `setCookies` to the browser, and
- *   uses `headers` for the rest of the request, whether it succeeded or not.
- * - Records every refresh on `sli`. Logs a switch at `info`, and a refused refresh at `warn`.
+ * Makes sure the request carries a fresh token for `scope`'s workspace, on `path`, and never one
+ * for another workspace; a fresh one is kept with no I/O.
+ * - `path` is the request's own `/<org>/workspaces/<ws>` prefix, as the browser sent it.
+ * - `authorization_required` carries the resources to authorize in `authorize`.
+ * - On a failure, a token for another workspace, or a refused one, is expired.
+ * - Send `setCookies` to the browser and use `headers` for the rest of the request, either way.
  */
 export async function ensureWorkspaceToken(
   auth: WorkspaceTokenAuth,
   directory: WorkspaceDirectory,
   requestHeaders: Headers,
-  preferred: readonly (string | undefined)[],
-  {
-    logger,
-    sli,
-    keepCurrent = false,
-  }: { logger: LoggerAdapter; sli: SliMetricsRecorder; keepCurrent?: boolean },
+  scope: Scope,
+  path: string,
+  { logger, sli }: { logger: LoggerAdapter; sli: SliMetricsRecorder },
 ): Promise<EnsuredWorkspaceToken> {
   const headers = new Headers(requestHeaders);
   const setCookies: string[] = [];
@@ -117,45 +98,48 @@ export async function ensureWorkspaceToken(
     applySetCookies(headers, cookies);
   };
   let authorize: WorkspaceAuthorization | undefined;
-  const done = (result: Result<{ workspaceId: string }, EnsureWorkspaceTokenError>) => ({
-    ...result,
-    headers,
-    setCookies,
-    ...(!result.ok && authorize && { authorize }),
-  });
-  const ids = preferred.filter((id): id is string => id !== undefined);
 
   const current = await auth.api.readWorkspaceToken({ headers });
+  const own = current?.workspaceId === scope.workspace ? current : null;
   // A resource no workspace grant covers; not refreshed again for this request.
   let ungranted: string | undefined;
-  if (current && (keepCurrent || (ids[0] ?? current.workspaceId) === current.workspaceId)) {
-    if (isFresh(current)) return done(ok({ workspaceId: current.workspaceId }));
-    const { workspaceId, organizationId, resource } = current;
+  let result: Result<{ workspaceId: string }, EnsureWorkspaceTokenError> | undefined;
+  if (own) {
+    if (isFresh(own)) return done(ok({ workspaceId: own.workspaceId }));
+    const { workspaceId, organizationId, resource } = own;
     const refreshed = await mint({
       mint: "refresh",
       target: { workspaceId, organizationId, resource },
     });
-    // A grant missing the workspace, or a lost membership, picks again below.
-    if (
-      refreshed.ok ||
-      (refreshed.error !== "authorization_required" && refreshed.error !== "workspace_forbidden")
-    ) {
-      return done(refreshed);
+    // A grant missing the workspace gets it from the list below.
+    if (refreshed.ok || refreshed.error !== "authorization_required") result = refreshed;
+    else ungranted = resource;
+  }
+  result ??= await mintFromList();
+  if (
+    !result.ok &&
+    current &&
+    (current !== own ||
+      result.error === "authorization_required" ||
+      result.error === "workspace_forbidden")
+  ) {
+    // The token read may be the one at `/` rather than the scope's.
+    for (const at of [path, "/"]) {
+      const forgot = await auth.api.forgetWorkspaceToken({
+        body: { path: at },
+        headers,
+        returnHeaders: true,
+      });
+      collect(forgot.headers);
     }
-    if (keepCurrent) {
-      collect((await auth.api.forgetWorkspaceToken({ headers, returnHeaders: true })).headers);
-      return done(refreshed);
-    }
-    if (refreshed.error === "authorization_required") ungranted = resource;
+  }
+  return done(result);
+
+  function done(result: Result<{ workspaceId: string }, EnsureWorkspaceTokenError>) {
+    return { ...result, headers, setCookies, ...(!result.ok && authorize && { authorize }) };
   }
 
-  const switched = await switchWorkspace();
-  if (!switched.ok && current) {
-    collect((await auth.api.forgetWorkspaceToken({ headers, returnHeaders: true })).headers);
-  }
-  return done(switched);
-
-  async function switchWorkspace(): Promise<
+  async function mintFromList(): Promise<
     Result<{ workspaceId: string }, EnsureWorkspaceTokenError>
   > {
     // Without a session, getting the login token fails with an error that carries no message.
@@ -178,48 +162,30 @@ export async function ensureWorkspaceToken(
       auth.api.readWorkspaceRefusals({ headers }),
     ]);
     if (!listed.ok) return listed;
-    const issuable = listed.data.filter((workspace) => workspace.issuable);
-    if (issuable.length === 0) return err("workspace_not_found");
+    const openable = listed.data.filter(isOpenable);
+    const workspace = openable.find(({ id }) => id === scope.workspace);
+    if (!workspace || workspace.org.slug !== scope.org) return err("workspace_not_found");
     const refused = new Set(refusals);
-    const isRefused = (workspace: Workspace) => refused.has(resourceKey(workspace.url));
-    const preferredIssuable = ids.filter((id) => issuable.some((w) => w.id === id));
-
-    for (let tries = 0; tries < MAX_SWITCH_ATTEMPTS; tries += 1) {
-      const usable = issuable.filter((workspace) => !isRefused(workspace));
-      const preferredId = preferredIssuable.find((id) => usable.some((w) => w.id === id));
-      if (preferredId === undefined && preferredIssuable.length > 0) {
-        return err("workspace_forbidden");
-      }
-      const workspace = activeWorkspace(usable, preferredId);
-      if (!workspace) return err("workspace_forbidden");
-      if (current?.workspaceId === workspace.id && isFresh(current)) {
-        return ok({ workspaceId: workspace.id });
-      }
-      const target = targetOf(workspace);
-      const refresh: RefreshTarget = {
-        mint: mintKind(current, workspace),
-        target,
-        ...(current &&
-          current.workspaceId !== workspace.id && {
-            previous: { workspaceId: current.workspaceId, organizationId: current.organizationId },
-          }),
-      };
-      if (refresh.mint === "switch" || refresh.mint === "switch_organization") {
-        logger.info("switching workspace token", mintAttributes(refresh));
-      }
-      const minted =
-        target.resource === ungranted
-          ? err("authorization_required" as const)
-          : await mint(refresh);
-      if (minted.ok) return minted;
-      if (minted.error === "authorization_required") {
-        authorize = { resources: usable.map((w) => w.url), target };
-        return minted;
-      }
-      if (minted.error !== "workspace_forbidden") return minted;
-      refused.add(resourceKey(workspace.url));
+    const usable = openable.filter((w) => !refused.has(resourceKey(w.url)));
+    if (!usable.includes(workspace)) return err("workspace_forbidden");
+    const target = targetOf(workspace);
+    const refresh: RefreshTarget = {
+      mint: mintKind(current, workspace),
+      target,
+      ...(current &&
+        current.workspaceId !== workspace.id && {
+          previous: { workspaceId: current.workspaceId, organizationId: current.organizationId },
+        }),
+    };
+    if (refresh.mint === "switch" || refresh.mint === "switch_organization") {
+      logger.info("switching workspace token", mintAttributes(refresh));
     }
-    return err("workspace_forbidden");
+    const minted =
+      target.resource === ungranted ? err("authorization_required" as const) : await mint(refresh);
+    if (!minted.ok && minted.error === "authorization_required") {
+      authorize = { resources: usable.map((w) => w.url), target };
+    }
+    return minted;
   }
 
   /** Refreshes the workspace grant; records the refresh when the identity provider was asked. */
@@ -227,7 +193,7 @@ export async function ensureWorkspaceToken(
     refresh: RefreshTarget,
   ): Promise<Result<{ workspaceId: string }, EnsureWorkspaceTokenError>> {
     const refreshed = await auth.api.refreshWorkspaceToken({
-      body: refresh.target,
+      body: { ...refresh.target, path },
       headers,
       returnHeaders: true,
     });
@@ -240,11 +206,9 @@ export async function ensureWorkspaceToken(
 
 /**
  * Records a workspace token or grant obtained or refused on `sli`, once per token request to the
- * identity provider. Logs a refusal at `warn` with the identity provider's OAuth error and the
- * workspaces and organizations involved.
- * - A grant the identity provider rejects (`authorization_required`), or a sign-in it asks for
- *   (`unauthenticated`), counts as served: the studio asks for a new grant, or the user signs in
- *   again.
+ * identity provider; logs a refusal at `warn`.
+ * - `authorization_required` and `unauthenticated` count as served: a new grant or a sign-in
+ *   fixes them.
  */
 export function recordWorkspaceTokenMint(
   { logger, sli }: { logger: LoggerAdapter; sli: SliMetricsRecorder },

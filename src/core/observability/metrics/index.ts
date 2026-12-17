@@ -5,10 +5,10 @@ export {
   SliOutcome,
   type ChatEnd,
   type ChatTools,
+  type IdentityCheckResult,
   type SignInErrorType,
   type SignInStart,
   type TokenRefreshErrorType,
-  type WorkspaceSwitchErrorType,
   type WorkspaceTokenMint,
   type WorkspaceTokenMintErrorType,
   workspaceTokenMintErrorType,
@@ -23,6 +23,5 @@ export {
   type Outcome,
   type SignInStartSli,
   type SliMetricsRecorder,
-  type WorkspaceSwitchSli,
   type WorkspaceTokenMintSli,
 } from "./sli";

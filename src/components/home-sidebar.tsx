@@ -12,8 +12,7 @@ import { NavUser } from "@/components/nav-user";
 import { PatientAvatar } from "@/components/patient-switcher";
 import { ResizableSidebarRail } from "@/components/resizable-sidebar";
 import { AddIcon } from "@/components/ui/icons/add";
-import { HomeIcon } from "@/components/ui/icons/home";
-import { ViewListIcon } from "@/components/ui/icons/view-list";
+import { GroupIcon } from "@/components/ui/icons/group";
 import {
   Sidebar,
   SidebarContent,
@@ -23,27 +22,50 @@ import {
   SidebarGroupLabel,
   SidebarHeader,
   SidebarMenu,
-  SidebarMenuBadge,
   SidebarMenuButton,
   SidebarMenuItem,
+  SidebarSeparator,
 } from "@/components/ui/sidebar";
+import { useWorkspaceSwitching } from "@/components/workspace-provider";
+import { PatientListSkeleton } from "@/components/workspace-skeletons";
 import { WorkspaceSwitcher } from "@/components/workspace-switcher";
 import { patientLabel, usePatient } from "@/contexts/patient-provider";
+import { useRecentPatients } from "@/hooks/use-recent-patients";
+import { useScope } from "@/hooks/use-scope";
+import { recentFirst } from "@/lib/recent-patients";
+import { patientHref, patientsHref } from "@/lib/routes";
 
-/** How many patients the home sidebar lists before "View all". */
-export const SIDEBAR_PATIENT_COUNT = 10;
+/** How many patients the sidebar lists under Recent patients. */
+export const SIDEBAR_PATIENT_COUNT = 5;
 
-/** The sidebar outside a patient: the first patients, and a way to see or create them all. */
+/** The sidebar outside a patient: Patients, Create patient, and the recent patients. */
 export function HomeSidebar(props: React.ComponentProps<typeof Sidebar>) {
-  const t = useTranslations("home");
   const tSwitcher = useTranslations("patientSwitcher");
   const pathname = usePathname();
+  const scope = useScope();
+  const patientsList = patientsHref(scope);
   const { patients } = usePatient();
+  const switching = useWorkspaceSwitching();
   const [createOpen, setCreateOpen] = React.useState(false);
+  const recentKeys = useRecentPatients(scope);
+  const loading = switching || recentKeys === null;
+  const shown = loading ? [] : recentFirst(patients, recentKeys, SIDEBAR_PATIENT_COUNT);
 
   const navMain = [
-    { title: t("navLabel"), url: "/", isActive: pathname === "/", icon: <HomeIcon /> },
-    { title: tSwitcher("createPatient"), onClick: () => setCreateOpen(true), icon: <AddIcon /> },
+    {
+      title: tSwitcher("patients"),
+      url: patientsList,
+      isActive: pathname === patientsList,
+      icon: <GroupIcon />,
+    },
+  ];
+  const navCreate = [
+    {
+      title: tSwitcher("createPatient"),
+      onClick: () => setCreateOpen(true),
+      icon: <AddIcon />,
+      disabled: switching,
+    },
   ];
 
   return (
@@ -51,33 +73,30 @@ export function HomeSidebar(props: React.ComponentProps<typeof Sidebar>) {
       <SidebarHeader>
         <WorkspaceSwitcher />
         <NavMain items={navMain} />
+        <SidebarSeparator />
+        <NavMain items={navCreate} />
       </SidebarHeader>
       <SidebarContent>
         <SidebarGroup>
-          <SidebarGroupLabel>{tSwitcher("patients")}</SidebarGroupLabel>
+          <SidebarGroupLabel>{tSwitcher("recentPatients")}</SidebarGroupLabel>
           <SidebarGroupContent>
             <SidebarMenu>
-              {patients.slice(0, SIDEBAR_PATIENT_COUNT).map((patient) => (
+              {loading && (
+                <li>
+                  <PatientListSkeleton />
+                </li>
+              )}
+              {shown.map((patient) => (
                 <SidebarMenuItem key={patient.registryKey}>
                   <SidebarMenuButton
                     tooltip={patientLabel(patient)}
-                    render={<Link href={`/patients/${encodeURIComponent(patient.registryKey)}`} />}
+                    render={<Link href={patientHref(scope, patient.registryKey)} />}
                   >
                     <PatientAvatar item={patient} size="sm" />
                     <span>{patientLabel(patient)}</span>
                   </SidebarMenuButton>
                 </SidebarMenuItem>
               ))}
-              <SidebarMenuItem>
-                <SidebarMenuButton
-                  isActive={pathname === "/patients"}
-                  render={<Link href="/patients" />}
-                >
-                  <ViewListIcon />
-                  <span>{tSwitcher("viewAll")}</span>
-                </SidebarMenuButton>
-                <SidebarMenuBadge>{patients.length}</SidebarMenuBadge>
-              </SidebarMenuItem>
             </SidebarMenu>
           </SidebarGroupContent>
         </SidebarGroup>

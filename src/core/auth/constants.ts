@@ -7,33 +7,23 @@ export const PROVIDER_ID = "clinia";
 /** Prefixes every auth cookie name. */
 export const COOKIE_PREFIX = "studio";
 
+/** The workspace token cookie's name, before the auth cookie prefix. */
+export const WORKSPACE_TOKEN_COOKIE = "workspace_token";
+
 /** Starts sign-in; takes an optional `returnTo` path. */
 export const SIGN_IN_PATH = "/auth/sign-in";
-
-/** Holds the id of the workspace the user selected. */
-export const WORKSPACE_COOKIE = `${COOKIE_PREFIX}.workspace`;
-
-/** {@link WORKSPACE_COOKIE}'s attributes, but `secure`, which follows the studio's URL. */
-export const WORKSPACE_COOKIE_ATTRIBUTES = {
-  httpOnly: true,
-  sameSite: "lax",
-  path: "/",
-  maxAge: 60 * 60 * 24 * 400,
-} as const;
-
-/** {@link WORKSPACE_COOKIE}'s attributes, `secure` when better-auth's cookies are. */
-export function workspaceCookieAttributes(options: { advanced?: { useSecureCookies?: boolean } }) {
-  return { ...WORKSPACE_COOKIE_ATTRIBUTES, secure: options.advanced?.useSecureCookies === true };
-}
 
 export function appendSetCookies(response: Response, setCookies: readonly string[]): void {
   for (const setCookie of setCookies) response.headers.append("set-cookie", setCookie);
 }
 
-/** Search param of a link that opens a workspace: `?workspace=<id>`. */
+/** Search param of an unscoped link that opens a workspace, `?workspace=<id>`; redirected to its scope. */
 export const WORKSPACE_PARAM = "workspace";
 
-/** Carries {@link WORKSPACE_PARAM} from the proxy to server components, which cannot read the URL. */
+/**
+ * Carries the workspace segment of the page's path from the proxy to server components, which
+ * cannot read the URL.
+ */
 export const LINKED_WORKSPACE_HEADER = "x-studio-linked-workspace";
 
 export const SIGN_IN_ERROR_PATH = "/auth/sign-in/error";
@@ -63,5 +53,10 @@ export const OIDC_DISCOVERY_PATH = ".well-known/openid-configuration";
  */
 export const RENDERED_WORKSPACE_HEADER = "x-studio-rendered-workspace";
 
+export const PREFETCH_HEADER = "next-router-prefetch";
+
 /** Marks the proxy's `409` for a call whose page was rendered for another workspace. */
 export const WORKSPACE_CHANGED_HEADER = "x-studio-workspace-changed";
+
+/** Marks the proxy's `401` for a call made too long after the user was last confirmed. */
+export const SESSION_UNCONFIRMED_HEADER = "x-studio-session-unconfirmed";

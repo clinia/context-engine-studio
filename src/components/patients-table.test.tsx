@@ -14,10 +14,11 @@ vi.mock("@/components/create-patient-dialog", () => ({ CreatePatientDialog: () =
 vi.mock("@/components/workspace-provider", () => ({
   useWorkspaces: () => ({ status: "disabled" }),
 }));
-const navigation = vi.hoisted(() => ({ push: vi.fn(), search: "" }));
+const navigation = vi.hoisted(() => ({ push: vi.fn(), refresh: vi.fn(), search: "" }));
 vi.mock("next/navigation", () => ({
-  usePathname: () => "/patients",
-  useRouter: () => ({ push: navigation.push }),
+  usePathname: () => "/acme/workspaces/ws1/patients",
+  useParams: () => ({ org: "acme", workspace: "ws1" }),
+  useRouter: () => ({ push: navigation.push, refresh: navigation.refresh }),
   useSearchParams: () => new URLSearchParams(navigation.search),
 }));
 
@@ -29,10 +30,14 @@ const PATIENTS = [
   patient("p-3", "Bruno Costa"),
 ];
 
-function renderTable(patients = PATIENTS) {
+function renderTable(patients = PATIENTS, unavailable = false) {
   render(
     <NextIntlClientProvider locale="en" messages={messages}>
-      <PatientProvider initialPatients={patients} activePatientId={null}>
+      <PatientProvider
+        initialPatients={patients}
+        initialUnavailable={unavailable}
+        activePatientId={null}
+      >
         <SidebarProvider>
           <PatientsTable />
         </SidebarProvider>
@@ -72,7 +77,7 @@ describe("PatientsTable", () => {
     vi.clearAllMocks();
     vi.unstubAllGlobals();
     navigation.search = "";
-    window.history.replaceState(null, "", "/patients");
+    window.history.replaceState(null, "", "/acme/workspaces/ws1/patients");
   });
 
   it("lists every patient by name, A to Z, with the count", () => {
@@ -122,7 +127,7 @@ describe("PatientsTable", () => {
 
     fireEvent.change(search(), { target: { value: "carla" } });
     fireEvent.keyDown(search(), { key: "Enter" });
-    expect(navigation.push).toHaveBeenCalledWith("/patients/p-2");
+    expect(navigation.push).toHaveBeenCalledWith("/acme/workspaces/ws1/patients/p-2");
   });
 
   it("moves between the search and the rows with the arrow keys", () => {
@@ -142,7 +147,7 @@ describe("PatientsTable", () => {
     renderTable();
 
     fireEvent.click(screen.getByText("Carla Diaz"));
-    expect(navigation.push).toHaveBeenCalledWith("/patients/p-2");
+    expect(navigation.push).toHaveBeenCalledWith("/acme/workspaces/ws1/patients/p-2");
   });
 
   it("offers to create the first patient when there are none", () => {
@@ -151,5 +156,17 @@ describe("PatientsTable", () => {
     expect(screen.queryByRole("table")).toBeNull();
     expect(screen.getByText(messages.home.emptyTitleNoWorkspace)).toBeTruthy();
     expect(screen.getAllByRole("button", { name: "Create patient" })).toHaveLength(1);
+    expect(screen.queryByRole("textbox", { name: messages.patientsTable.search })).toBeNull();
+  });
+
+  it("offers a retry instead when the patients could not be read", () => {
+    renderTable([], true);
+
+    expect(screen.queryByRole("table")).toBeNull();
+    expect(screen.getByText(messages.home.unavailableTitle)).toBeTruthy();
+    expect(screen.queryByText(messages.home.emptyTitleNoWorkspace)).toBeNull();
+    expect(screen.queryByRole("button", { name: "Create patient" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: messages.home.retry }));
+    expect(navigation.refresh).toHaveBeenCalled();
   });
 });

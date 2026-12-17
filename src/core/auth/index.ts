@@ -5,7 +5,6 @@ export { handleAuthRequest } from "./route-handler";
 export { safeReturnTo, startSignIn } from "./sign-in";
 export { gate } from "./gate";
 export {
-  activeWorkspace,
   UserInfoWorkspaceDirectory,
   type Workspace,
   type WorkspaceDirectory,

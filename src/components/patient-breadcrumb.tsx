@@ -16,6 +16,8 @@ import { PatientSwitcher } from "@/components/patient-switcher";
 import { patientLabel, usePatient } from "@/contexts/patient-provider";
 import { useVfsRoute } from "@/hooks/use-vfs-route";
 import { useVfsSegments } from "@/hooks/use-vfs-segments";
+import { useScope } from "@/hooks/use-scope";
+import { patientsHref } from "@/lib/routes";
 import type { VfsPath } from "@/lib/vfs-path";
 
 /** Each segment of `path` by its display, or as it is when it has none or until it loads. */
@@ -32,13 +34,14 @@ export function PatientBreadcrumb() {
   const { activePatient } = usePatient();
   const { selectedPath } = useVfsRoute();
   const pathname = usePathname();
+  const scope = useScope();
   const vfsLabels = useVfsLabels(activePatient?.registryKey ?? null, selectedPath);
 
   const label = activePatient ? patientLabel(activePatient) : tSwitcher("selectPatient");
   // Pages outside the VFS tree carry their own label.
   const pageLabel = pathname.endsWith("/ingestions")
     ? t("navLabel")
-    : pathname.endsWith("/resolution")
+    : pathname.endsWith("/resolutions")
       ? tResolution("navLabel")
       : null;
   const segments = pageLabel ? [pageLabel] : vfsLabels;
@@ -49,7 +52,7 @@ export function PatientBreadcrumb() {
       {(pageLabel || !selectedPath) && <h1 className="sr-only">{pageLabel ?? label}</h1>}
       <BreadcrumbList>
         <BreadcrumbItem className="hidden sm:inline-flex">
-          <BreadcrumbLink render={<Link href="/patients" />}>
+          <BreadcrumbLink render={<Link href={patientsHref(scope)} />}>
             {tSwitcher("patients")}
           </BreadcrumbLink>
         </BreadcrumbItem>

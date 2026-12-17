@@ -6,3 +6,6 @@ export function toResult<T>(data: T | undefined, error: unknown): Result<T> {
   if (data === undefined) return err("No data returned from the Context Engine API.");
   return ok(data);
 }
+
+/** The error of an engine call refused for the request's workspace token: 401, 403, or none. */
+export const ENGINE_REFUSED = "engine_refused";

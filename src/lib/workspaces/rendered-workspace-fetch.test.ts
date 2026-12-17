@@ -2,6 +2,7 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import {
   installRenderedWorkspaceFetch,
+  SESSION_UNCONFIRMED_EVENT,
   setRenderedWorkspace,
   WORKSPACE_CHANGED_EVENT,
 } from "./rendered-workspace-fetch";
@@ -34,17 +35,18 @@ describe("installRenderedWorkspaceFetch", () => {
     expect(sent.calls[0].get("accept")).toBe("x");
   });
 
-  it("tags an /api/ call", async () => {
+  it("tags a call to a workspace's API", async () => {
     setRenderedWorkspace("ws1");
 
-    await window.fetch("/api/patients/p/chat", { method: "POST" });
+    await window.fetch("/acme/workspaces/ws1/api/patients/p/chat", { method: "POST" });
 
     expect(rendered()).toBe("ws1");
   });
 
   it.each([
-    ["a page or RSC request", "/patients?_rsc=1"],
-    ["another origin's /api/", "https://elsewhere.test/api/x"],
+    ["a page or RSC request", "/acme/workspaces/ws1/patients?_rsc=1"],
+    ["an unscoped /api/ call", "/api/x"],
+    ["another origin's workspace API", "https://elsewhere.test/acme/workspaces/ws1/api/x"],
   ])("leaves %s alone", async (_, url) => {
     setRenderedWorkspace("ws1");
 
@@ -54,7 +56,7 @@ describe("installRenderedWorkspaceFetch", () => {
   });
 
   it("tags nothing before a workspace is rendered", async () => {
-    await window.fetch("/api/x", { method: "POST" });
+    await window.fetch("/acme/workspaces/ws1/api/x", { method: "POST" });
 
     expect(rendered()).toBeNull();
   });
@@ -66,11 +68,39 @@ describe("installRenderedWorkspaceFetch", () => {
     const announced = vi.fn();
     window.addEventListener(WORKSPACE_CHANGED_EVENT, announced);
 
-    const response = await window.fetch("/api/x", { method: "POST" });
+    const response = await window.fetch("/acme/workspaces/ws1/api/x", { method: "POST" });
 
     expect(response.status).toBe(409);
     expect(announced).toHaveBeenCalledTimes(1);
     window.removeEventListener(WORKSPACE_CHANGED_EVENT, announced);
+  });
+
+  it.each([
+    ["with a rendered workspace", "ws1"],
+    ["before a workspace is rendered", null],
+  ])("announces a call refused until reload %s", async (_, workspaceId) => {
+    setRenderedWorkspace(workspaceId);
+    sent.response = () =>
+      new Response("reload", { status: 401, headers: { "x-studio-session-unconfirmed": "1" } });
+    const announced = vi.fn();
+    window.addEventListener(SESSION_UNCONFIRMED_EVENT, announced);
+
+    const response = await window.fetch("/acme/workspaces/ws1/api/x", { method: "POST" });
+
+    expect(response.status).toBe(401);
+    expect(announced).toHaveBeenCalledTimes(1);
+    window.removeEventListener(SESSION_UNCONFIRMED_EVENT, announced);
+  });
+
+  it("ignores another 401", async () => {
+    sent.response = () => new Response("no", { status: 401 });
+    const announced = vi.fn();
+    window.addEventListener(SESSION_UNCONFIRMED_EVENT, announced);
+
+    await window.fetch("/acme/workspaces/ws1/api/x", { method: "POST" });
+
+    expect(announced).not.toHaveBeenCalled();
+    window.removeEventListener(SESSION_UNCONFIRMED_EVENT, announced);
   });
 
   it("ignores another 409", async () => {
@@ -79,7 +109,7 @@ describe("installRenderedWorkspaceFetch", () => {
     const announced = vi.fn();
     window.addEventListener(WORKSPACE_CHANGED_EVENT, announced);
 
-    await window.fetch("/api/x", { method: "POST" });
+    await window.fetch("/acme/workspaces/ws1/api/x", { method: "POST" });
 
     expect(announced).not.toHaveBeenCalled();
     window.removeEventListener(WORKSPACE_CHANGED_EVENT, announced);

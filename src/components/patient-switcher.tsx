@@ -23,6 +23,8 @@ import { PersonIcon } from "@/components/ui/icons/person";
 import { ViewListIcon } from "@/components/ui/icons/view-list";
 import { patientLabel, usePatient } from "@/contexts/patient-provider";
 import type { PatientListItem } from "@/lib/context-engine-client/actions";
+import { useScope } from "@/hooks/use-scope";
+import { patientHref, patientsHref } from "@/lib/routes";
 
 /** The patient's up-to-two-letter initials, or the patient glyph when unnamed. */
 export function PatientAvatar({ item, size }: { item?: PatientListItem; size?: "sm" | "default" }) {
@@ -50,6 +52,7 @@ export function PatientAvatar({ item, size }: { item?: PatientListItem; size?: "
 export function PatientSwitcher() {
   const t = useTranslations("patientSwitcher");
   const router = useRouter();
+  const scope = useScope();
   const { patients, activePatient } = usePatient();
   const [createOpen, setCreateOpen] = React.useState(false);
 
@@ -73,7 +76,7 @@ export function PatientSwitcher() {
             {patients.map((patient) => (
               <DropdownMenuItem
                 key={patient.registryKey}
-                onClick={() => router.push(`/patients/${encodeURIComponent(patient.registryKey)}`)}
+                onClick={() => router.push(patientHref(scope, patient.registryKey))}
                 className="gap-2 p-2"
               >
                 <PatientAvatar item={patient} size="sm" />
@@ -90,7 +93,7 @@ export function PatientSwitcher() {
             ))}
           </DropdownMenuGroup>
           <DropdownMenuSeparator />
-          <DropdownMenuItem className="gap-2 p-2" render={<Link href="/patients" />}>
+          <DropdownMenuItem className="gap-2 p-2" render={<Link href={patientsHref(scope)} />}>
             <ViewListIcon className="size-4" />
             <span>{t("viewAll")}</span>
           </DropdownMenuItem>

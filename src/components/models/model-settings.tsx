@@ -5,7 +5,6 @@ import * as React from "react";
 
 import { ConnectionFormDialog } from "@/components/models/connection-form-dialog";
 import { ConnectionsList } from "@/components/models/connections-list";
-import { SettingsHeader } from "@/components/settings/settings-header";
 import { Button } from "@/components/ui/button";
 import {
   Empty,
@@ -25,10 +24,9 @@ export function ModelSettings({ view }: { view: ModelSettingsView }) {
 
   return (
     <>
-      <SettingsHeader page={t("title")} />
       <div className="mx-auto w-full max-w-4xl space-y-10 p-6">
         <div className="space-y-1.5">
-          <h1 className="font-display text-title-xs">{t("title")}</h1>
+          <h2 className="font-display text-title-xs">{t("title")}</h2>
           <p className="text-muted-foreground text-sm">{t("description")}</p>
         </div>
 
@@ -48,7 +46,7 @@ export function ModelSettings({ view }: { view: ModelSettingsView }) {
         ) : (
           <section className="space-y-4">
             <div className="flex items-center justify-between gap-4">
-              <h2 className="font-medium">{t("connectionsTitle")}</h2>
+              <h3 className="font-medium">{t("connectionsTitle")}</h3>
               <Button size="sm" onClick={() => setAdding(true)}>
                 {t("addConnection")}
               </Button>

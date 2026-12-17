@@ -13,7 +13,10 @@ const actions = vi.hoisted(() => ({
   listPatients: vi.fn(async () => ({ ok: true, data: [] })),
 }));
 vi.mock("@/lib/context-engine-client/actions", () => actions);
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }) }));
+vi.mock("next/navigation", () => ({
+  useParams: () => ({ org: "acme", workspace: "ws1" }),
+  useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }),
+}));
 
 const patient = { registryKey: "ava-reyes", patient: null } as unknown as PatientListItem;
 const t = messages.navActions;

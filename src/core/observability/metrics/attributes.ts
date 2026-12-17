@@ -8,6 +8,7 @@ export const MetricAttributes = {
   ERROR_TYPE: TelemetryAttributes.ERROR_TYPE,
   SIGN_IN_START: "studio.sign_in.start",
   WORKSPACE_TOKEN_MINT: TelemetryAttributes.WORKSPACE_TOKEN_MINT,
+  IDENTITY_CHECK: "studio.identity_check",
   CHAT_END: "studio.chat.end",
   CHAT_TOOLS: "studio.chat.tools",
 } as const;
@@ -77,14 +78,6 @@ export function signInErrorType(error: string | null): SignInErrorType {
 export type TokenRefreshErrorType = "refused";
 
 /**
- * Why a workspace switch failed.
- * - `workspaces_unavailable`, `workspaces_rate_limited`: the workspace list could not be read.
- * - `other`: the switch threw.
- */
-export type WorkspaceSwitchErrorType =
-  "workspaces_unavailable" | "workspaces_rate_limited" | "other";
-
-/**
  * Why a workspace token is minted.
  * - `initial`: the request carried no workspace token.
  * - `refresh`: the token is expiring, and is refreshed for its own workspace.
@@ -124,6 +117,17 @@ export function workspaceTokenMintErrorType(
 ): Exclude<WorkspaceTokenMintErrorType, "unreachable"> {
   return WORKSPACE_TOKEN_MINT_ERROR_TYPES.find((known) => known === oauthError) ?? "other";
 }
+
+/**
+ * What a check of the user at the identity provider found.
+ * - `confirmed`: the identity provider still has the user.
+ * - `signed_out`: its session ended, so the studio session ended too.
+ * - `user_changed`: it has another user; the studio session ended, and that user signs in.
+ * - `unavailable`: the check could not run; the user stays on and is checked again within a minute.
+ * - `unconfirmed`: checks failed for too long, or its answer was invalid; the studio session ended.
+ */
+export type IdentityCheckResult =
+  "confirmed" | "signed_out" | "user_changed" | "unavailable" | "unconfirmed";
 
 /**
  * How a chat turn ended.

@@ -1,11 +1,9 @@
 import "server-only";
 
-import { cookies, headers } from "next/headers";
+import { headers } from "next/headers";
 import {
-  activeWorkspace,
   consoleUrl,
   LINKED_WORKSPACE_HEADER,
-  WORKSPACE_COOKIE,
   type Workspace,
   type WorkspaceListError,
 } from "@/core/auth";
@@ -14,13 +12,10 @@ import { ok, type Result } from "@/lib/result";
 
 export interface WorkspaceList {
   workspaces: Workspace[];
-  /**
-   * The workspace of the request's token, which the engine calls reach; without one, the linked
-   * workspace, else the selected one, else the first issuable one; `null` when none is issuable.
-   */
+  /** The workspace the page's path names, when it is listed and issuable; else `null`. */
   activeId: string | null;
   consoleUrl: string;
-  /** The workspace the page's `?workspace=` names; `available` when it is listed and issuable. */
+  /** The workspace the page's path names; `available` when it is listed and issuable. */
   linked: { id: string; available: boolean } | null;
 }
 
@@ -39,16 +34,12 @@ export async function readWorkspaceList(driver: Driver): Promise<WorkspaceListRe
   const listed = await directory.list(requestHeaders);
   if (!listed.ok) return listed;
   const linkedId = requestHeaders.get(LINKED_WORKSPACE_HEADER);
-  const linked = linkedId
-    ? { id: linkedId, available: activeWorkspace(listed.data, linkedId)?.id === linkedId }
-    : null;
-  const token = await driver.getAuth()?.api.readWorkspaceToken({ headers: requestHeaders });
-  const selectedId =
-    token?.workspaceId ??
-    (linked?.available ? linked.id : (await cookies()).get(WORKSPACE_COOKIE)?.value);
+  const available =
+    linkedId !== null && listed.data.some(({ id, issuable }) => id === linkedId && issuable);
+  const linked = linkedId ? { id: linkedId, available } : null;
   return ok({
     workspaces: listed.data,
-    activeId: activeWorkspace(listed.data, selectedId)?.id ?? null,
+    activeId: available ? linkedId : null,
     consoleUrl: consoleUrl(auth.oauth.issuer),
     linked,
   });

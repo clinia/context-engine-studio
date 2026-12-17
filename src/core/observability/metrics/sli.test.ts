@@ -71,36 +71,6 @@ describe("recordTokenRefresh", () => {
   });
 });
 
-describe("recordWorkspaceSwitch", () => {
-  it("labels a switch with the workspace it selected", async () => {
-    const { metrics, counted } = capturingMetrics();
-
-    metrics.sli.recordWorkspaceSwitch({ outcome: "served", tenantId: "ws1" });
-
-    await expect(counted()).resolves.toEqual([
-      {
-        name: "clinia.studio.workspace.switches",
-        value: 1,
-        attributes: { "sli.outcome": "served", "tenant.id": "ws1" },
-      },
-    ]);
-  });
-
-  it("labels a rejected switch with no workspace, and a failed one with its error type", async () => {
-    const { metrics, counted } = capturingMetrics();
-
-    metrics.sli.recordWorkspaceSwitch({ outcome: "served" });
-    metrics.sli.recordWorkspaceSwitch({ outcome: "failed", errorType: "workspaces_unavailable" });
-
-    await expect(counted()).resolves.toEqual([
-      expect.objectContaining({ attributes: { "sli.outcome": "served" } }),
-      expect.objectContaining({
-        attributes: { "sli.outcome": "failed", "error.type": "workspaces_unavailable" },
-      }),
-    ]);
-  });
-});
-
 describe("recordChatTurn", () => {
   it("records a turn's duration under its tenant, end, outcome and tools", async () => {
     const { metrics, measured } = capturingMetrics();
@@ -144,6 +114,28 @@ describe("recordChatTurn", () => {
       expect.objectContaining({
         attributes: { "tenant.id": "ws1", "studio.chat.end": "rejected", "sli.outcome": "served" },
       }),
+    ]);
+  });
+});
+
+describe("recordIdentityCheck", () => {
+  it.each([
+    ["confirmed", "served"],
+    ["signed_out", "served"],
+    ["user_changed", "served"],
+    ["unavailable", "failed"],
+    ["unconfirmed", "failed"],
+  ] as const)("counts a %s check as %s", async (result, outcome) => {
+    const { metrics, counted } = capturingMetrics();
+
+    metrics.sli.recordIdentityCheck({ result });
+
+    await expect(counted()).resolves.toEqual([
+      {
+        name: "clinia.studio.auth.identity.checks",
+        value: 1,
+        attributes: { "sli.outcome": outcome, "studio.identity_check": result },
+      },
     ]);
   });
 });

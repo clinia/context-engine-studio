@@ -5,6 +5,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 
 import type { VfsFormat } from "@/lib/context-engine-client/actions";
 import type { LinkResolver } from "@/lib/link-resolver";
+import { parseScopedPath, scopeHref } from "@/lib/routes";
 import { vfsPath, vfsResolve, type VfsPath } from "@/lib/vfs-path";
 
 export const DEFAULT_VFS_FORMAT: VfsFormat = "narrative";
@@ -48,13 +49,14 @@ export function useVfsRoute(): VfsRoute {
   const formatParam = searchParams.get("format");
   const format = isVfsFormat(formatParam) ? formatParam : DEFAULT_VFS_FORMAT;
 
-  // The VFS viewer lives on the patient page (`/patients/{id}`), so writes
-  // target that base rather than the current route — otherwise selecting a file
-  // from a sub-route (e.g. the chat page) just appends `?path` to that route
-  // instead of opening the file in the viewer.
+  // The VFS viewer lives on the patient root; from a sub-route such as a chat, `?path` alone
+  // would not open the file.
   const patientBase = React.useMemo(() => {
-    const [, patients, id] = pathname.split("/");
-    return patients === "patients" && id ? `/${patients}/${id}` : pathname;
+    const scoped = parseScopedPath(pathname);
+    const [, patients, key] = scoped?.rest.split("/") ?? [];
+    return scoped && patients === "patients" && key
+      ? scopeHref(scoped.scope, `/${patients}/${key}`)
+      : pathname;
   }, [pathname]);
 
   const hrefWith = React.useCallback(

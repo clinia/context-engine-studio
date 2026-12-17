@@ -1,13 +1,13 @@
 import { LRUCache } from "lru-cache";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { config, fakeIdp, signIn } from "./testing/fake-idp";
-import { activeWorkspace, UserInfoWorkspaceDirectory, type Workspace } from "./workspaces";
+import { UserInfoWorkspaceDirectory, type Workspace } from "./workspaces";
 
 const WORKSPACE: Workspace = {
   id: "ws1",
   name: "Workspace 1",
   url: "https://ws1.w.example.test",
-  status: "ready",
+  status: "active",
   org: { id: "org1", name: "Org", slug: "org" },
   issuable: true,
 };
@@ -132,24 +132,5 @@ describe("UserInfoWorkspaceDirectory", () => {
 
     expect(await directory.list(new Headers())).toEqual({ ok: false, error: "unauthenticated" });
     expect(idp.userinfoCalls).toHaveLength(0);
-  });
-});
-
-describe("activeWorkspace", () => {
-  const blocked = { ...WORKSPACE, id: "ws0", issuable: false };
-  const other = { ...WORKSPACE, id: "ws2" };
-
-  it("is the selected workspace", () => {
-    expect(activeWorkspace([WORKSPACE, other], "ws2")).toBe(other);
-  });
-
-  it("falls back to the first issuable workspace", () => {
-    expect(activeWorkspace([blocked, WORKSPACE, other], undefined)).toBe(WORKSPACE);
-    expect(activeWorkspace([blocked, WORKSPACE], "gone")).toBe(WORKSPACE);
-  });
-
-  it("never picks a workspace that cannot be issued", () => {
-    expect(activeWorkspace([blocked, WORKSPACE], "ws0")).toBe(WORKSPACE);
-    expect(activeWorkspace([blocked], "ws0")).toBeUndefined();
   });
 });

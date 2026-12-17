@@ -3,7 +3,7 @@ import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import { drizzle as drizzleNodePg } from "drizzle-orm/node-postgres";
 import { drizzle as drizzlePglite, type PgliteDatabase } from "drizzle-orm/pglite";
 import fs from "node:fs";
-import { Pool } from "pg";
+import { Pool, type PoolConfig } from "pg";
 import type { DatabaseTarget } from "./database-url";
 import * as schema from "../schema";
 
@@ -23,9 +23,16 @@ export interface DatabaseConnection<Db = StudioDatabase> extends AsyncDisposable
  */
 export function openDatabase(target: DatabaseTarget): DatabaseConnection {
   if (target.driver === "pglite") return openPglite(target.dataDir);
-  const pool = new Pool({ connectionString: target.url });
+  const pool = new Pool(postgresPoolConfig(target.url));
   const close = () => pool.end();
   return { db: drizzleNodePg({ client: pool, schema }), close, [Symbol.asyncDispose]: close };
+}
+
+/** `application_name` of Studio's sessions; one in the URL or `PGAPPNAME` wins. */
+export const STUDIO_APPLICATION_NAME = "clinia-ce-studio";
+
+export function postgresPoolConfig(url: string): PoolConfig {
+  return { connectionString: url, fallback_application_name: STUDIO_APPLICATION_NAME };
 }
 
 /**

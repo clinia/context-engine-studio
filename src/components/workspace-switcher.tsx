@@ -1,5 +1,6 @@
 "use client";
 
+import { usePathname, useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 
 import {
@@ -11,18 +12,22 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { ArrowOutwardIcon } from "@/components/ui/icons/arrow-outward";
 import { CheckIcon } from "@/components/ui/icons/check";
+import { GridViewIcon } from "@/components/ui/icons/grid-view";
 import { StacksIcon } from "@/components/ui/icons/stacks";
 import { UnfoldMoreIcon } from "@/components/ui/icons/unfold-more";
+import { Spinner } from "@/components/ui/spinner";
 import {
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
   useSidebar,
 } from "@/components/ui/sidebar";
-import { useWorkspaces } from "@/components/workspace-provider";
+import { useWorkspaces, useWorkspaceSwitching } from "@/components/workspace-provider";
+import { isOpenable } from "@/components/workspace-status";
 import type { Workspace } from "@/core/auth";
+import { initials } from "@/lib/initials";
+import { isSelectionPath } from "@/lib/routes";
 
 /** Workspaces grouped by organization, in list order. */
 function byOrganization(workspaces: Workspace[]): Workspace[][] {
@@ -35,13 +40,21 @@ function byOrganization(workspaces: Workspace[]): Workspace[][] {
   return [...groups.values()];
 }
 
-/** Renders nothing until the workspace list is read, and when sign-in is disabled. */
+/**
+ * Lists every organization's workspaces, on every page.
+ * - Renders nothing until the workspace list is read, and when sign-in is disabled.
+ * - "All workspaces" opens the selection page, and is hidden on it.
+ */
 export function WorkspaceSwitcher() {
   const t = useTranslations("workspaceSwitcher");
   const { isMobile } = useSidebar();
   const directory = useWorkspaces();
+  const switching = useWorkspaceSwitching();
+  const router = useRouter();
+  const pathname = usePathname();
   if (directory.status !== "ready") return null;
-  const { workspaces, active, select, consoleUrl } = directory;
+  const { active, select, consoleUrl } = directory;
+  const workspaces = directory.workspaces;
 
   return (
     <SidebarMenu>
@@ -56,8 +69,16 @@ export function WorkspaceSwitcher() {
               />
             }
           >
-            <div className="flex aspect-square size-8 items-center justify-center rounded-lg bg-sidebar-primary text-sidebar-primary-foreground">
-              <StacksIcon className="size-4" />
+            <div
+              aria-hidden
+              data-testid="workspace-switcher-avatar"
+              className="flex aspect-square size-8 items-center justify-center rounded-lg bg-sidebar-primary text-sidebar-primary-foreground"
+            >
+              {active && initials(active.name) ? (
+                <span className="text-xs font-medium">{initials(active.name)}</span>
+              ) : (
+                <StacksIcon className="size-4" />
+              )}
             </div>
             <div className="grid flex-1 text-left text-sm leading-tight">
               <span className="truncate font-medium">
@@ -67,7 +88,11 @@ export function WorkspaceSwitcher() {
                 <span className="truncate text-xs text-muted-foreground">{active.org.name}</span>
               )}
             </div>
-            <UnfoldMoreIcon className="ml-auto opacity-50" />
+            {switching ? (
+              <Spinner className="ml-auto" />
+            ) : (
+              <UnfoldMoreIcon className="ml-auto opacity-50" />
+            )}
           </DropdownMenuTrigger>
           <DropdownMenuContent
             className="min-w-56 rounded-lg"
@@ -83,15 +108,28 @@ export function WorkspaceSwitcher() {
                 {group.map((workspace) => (
                   <DropdownMenuItem
                     key={workspace.id}
-                    disabled={!workspace.issuable}
+                    disabled={!isOpenable(workspace)}
                     onClick={() => {
                       if (workspace.id !== active?.id) select(workspace.id);
                     }}
                     className="gap-2 p-2"
                   >
+                    <div
+                      aria-hidden
+                      data-testid="workspace-avatar"
+                      className="flex size-6 shrink-0 items-center justify-center rounded-md border"
+                    >
+                      {initials(workspace.name) ? (
+                        <span className="text-xs font-medium">{initials(workspace.name)}</span>
+                      ) : (
+                        <StacksIcon className="size-3.5" />
+                      )}
+                    </div>
                     <span className="truncate">{workspace.name}</span>
-                    {!workspace.issuable && (
-                      <span className="text-xs text-muted-foreground">{t("unavailable")}</span>
+                    {!isOpenable(workspace) && (
+                      <span className="text-xs text-muted-foreground">
+                        {t(workspace.status === "disabled" ? "disabled" : "unavailable")}
+                      </span>
                     )}
                     {workspace.id === active?.id && <CheckIcon className="ml-auto size-4" />}
                   </DropdownMenuItem>
@@ -99,9 +137,14 @@ export function WorkspaceSwitcher() {
               </DropdownMenuGroup>
             ))}
             <DropdownMenuSeparator />
+            {!isSelectionPath(pathname) && (
+              <DropdownMenuItem className="gap-2 p-2" onClick={() => router.push("/")}>
+                <GridViewIcon className="size-4 text-muted-foreground" />
+                <span className="text-muted-foreground">{t("allWorkspaces")}</span>
+              </DropdownMenuItem>
+            )}
             <DropdownMenuItem className="gap-2 p-2" render={<a href={consoleUrl} />}>
               <span className="text-muted-foreground">{t("manageInConsole")}</span>
-              <ArrowOutwardIcon className="ml-auto size-4 opacity-50" />
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>

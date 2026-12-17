@@ -39,3 +39,11 @@ describe("configFromEnv secrets", () => {
     ).toThrow(/STUDIO_SECRET_KEY is required/);
   });
 });
+
+describe("configFromEnv engine", () => {
+  it("carries the organization slug with sign-in off", () => {
+    const { auth } = configFromEnv(env({ STUDIO_ORG_SLUG: "acme" }));
+
+    expect(auth).toMatchObject({ enabled: false, engine: { orgSlug: "acme" } });
+  });
+});

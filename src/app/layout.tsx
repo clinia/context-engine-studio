@@ -1,10 +1,16 @@
 import type { Metadata } from "next";
 
+import { nonce } from "@nosecone/next";
+import { connection } from "next/server";
 import { NextIntlClientProvider } from "next-intl";
 import { Suspense } from "react";
 
 import { Toaster } from "@/components/ui/sonner";
 import { WorkspaceGate } from "@/components/workspace-gate";
+import { env } from "@/core/config";
+import { SERVICE_NAME, SERVICE_VERSION } from "@/core/observability/otlp";
+import { FaroView } from "@/lib/faro";
+import { browserEnvScript } from "@/lib/faro/config";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -29,13 +35,33 @@ export const metadata: Metadata = {
   },
 };
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  // A page rendered at build time has no request, so no CSP nonce, and the policy would block its
+  // scripts; it would also bake in the build's `FARO_*` values.
+  await connection();
+  const cspNonce = await nonce();
+
   return (
     <html lang="en" className="h-full antialiased">
+      <head>
+        <script
+          nonce={cspNonce}
+          dangerouslySetInnerHTML={{
+            __html: browserEnvScript({
+              FARO_URL: env.FARO_URL ?? "",
+              FARO_NAME: env.FARO_NAME ?? SERVICE_NAME,
+              FARO_NAMESPACE: env.FARO_NAMESPACE ?? "",
+              FARO_ENVIRONMENT: env.FARO_ENVIRONMENT ?? "",
+              FARO_DEBUG: env.FARO_DEBUG,
+              STUDIO_VERSION: SERVICE_VERSION,
+            }),
+          }}
+        />
+      </head>
       <body className="min-h-full">
         <NextIntlClientProvider>
           <Suspense>
@@ -44,6 +70,9 @@ export default function RootLayout({
           {/* At the root so a toast raised just before a navigation outlives it. */}
           <Toaster closeButton />
         </NextIntlClientProvider>
+        <Suspense>
+          <FaroView />
+        </Suspense>
       </body>
     </html>
   );

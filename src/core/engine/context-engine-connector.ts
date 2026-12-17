@@ -1,6 +1,7 @@
 import "server-only";
 
 import type { Auth } from "@/core/auth";
+import { LINKED_WORKSPACE_HEADER } from "@/core/auth/constants";
 import { createContextEngineMcp, type ContextEngineMcp } from "@/lib/context-engine-client/mcp";
 import { CliniaError } from "@clinia/errorx";
 import {
@@ -15,7 +16,10 @@ export type ContextEngine = { client: ContextEngineClient; mcp: ContextEngineMcp
 
 /** Connects to the engine as the current request may. */
 export interface ContextEngineConnector {
-  /** @throws CliniaError `UNAUTHENTICATED` when the request carries no workspace token. */
+  /**
+   * @throws CliniaError `UNAUTHENTICATED` when the request carries no workspace token, or one
+   * for another workspace than its path.
+   */
   connect(): Promise<ContextEngine>;
 }
 
@@ -53,9 +57,17 @@ export class SessionContextEngineConnector implements ContextEngineConnector {
   ) {}
 
   async connect(): Promise<ContextEngine> {
-    const token = await this.auth.api.readWorkspaceToken({ headers: await this.requestHeaders() });
+    const requestHeaders = await this.requestHeaders();
+    const token = await this.auth.api.readWorkspaceToken({ headers: requestHeaders });
     if (!token || token.expiresAt <= Date.now()) {
       throw new CliniaError("UNAUTHENTICATED", "the request carries no workspace token");
+    }
+    const linked = requestHeaders.get(LINKED_WORKSPACE_HEADER);
+    if (linked !== null && token.workspaceId !== linked) {
+      throw new CliniaError(
+        "UNAUTHENTICATED",
+        "the request's workspace token is for another workspace",
+      );
     }
     const { accessToken, workspaceId } = token;
     const { urlOverride, tenantHeader } = this.options;

@@ -23,8 +23,11 @@ export const TOKEN_REFRESHES_NAME = "clinia.studio.auth.token.refreshes" as cons
  */
 export const WORKSPACE_TOKEN_MINTS_NAME = "clinia.studio.auth.workspace_token.mints" as const;
 
-/** One workspace selection answered. */
-export const WORKSPACE_SWITCHES_NAME = "clinia.studio.workspace.switches" as const;
+/**
+ * One check of the user at the identity provider, labelled by what it found. Failed when it could
+ * not run.
+ */
+export const IDENTITY_CHECKS_NAME = "clinia.studio.auth.identity.checks" as const;
 
 /**
  * One chat request, from the handler's entry to the end of its stream, or to its early answer.

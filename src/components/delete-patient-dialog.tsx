@@ -19,6 +19,8 @@ import { Input } from "@/components/ui/input";
 import { patientLabel, usePatient } from "@/contexts/patient-provider";
 import { deletePatient } from "@/lib/context-engine-client/actions";
 import { attempt } from "@/lib/result";
+import { useScope } from "@/hooks/use-scope";
+import { patientsHref } from "@/lib/routes";
 
 /**
  * Controlled confirmation dialog that deletes the active patient. On success it
@@ -36,6 +38,7 @@ export function DeletePatientDialog({
 }) {
   const t = useTranslations("navActions");
   const router = useRouter();
+  const scope = useScope();
   const { activePatient } = usePatient();
   const [isDeleting, setIsDeleting] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
@@ -63,8 +66,8 @@ export function DeletePatientDialog({
     }
 
     onOpenChange(false);
-    // Home lists the remaining patients, or offers to create one when none are left.
-    router.push("/");
+    // The list shows the remaining patients, or offers to create one when none are left.
+    router.push(patientsHref(scope));
     router.refresh();
   };
 

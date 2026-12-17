@@ -8,6 +8,9 @@ const SERVER_ACTION_BODY_LIMIT = "25mb";
 const nextConfig: NextConfig = {
   /* config options here */
   reactCompiler: true,
+  // The proxy reads `next-router-prefetch` to leave prefetches alone; Next strips it otherwise.
+  // Redirects then keep their `Location` as written, and `_rsc` stays in the search.
+  skipProxyUrlNormalize: true,
   output: "standalone",
   // Add the packages in transpilePackages because of standalone mode
   transpilePackages: ["@t3-oss/env-nextjs", "@t3-oss/env-core", "@clinia/context-engine-js"],
@@ -25,6 +28,10 @@ const nextConfig: NextConfig = {
     "@opentelemetry/instrumentation-pg",
     "@opentelemetry/instrumentation-runtime-node",
     "@opentelemetry/instrumentation-undici",
+  ],
+  redirects: async () => [
+    { source: "/settings", destination: "/models", permanent: false },
+    { source: "/settings/models", destination: "/models", permanent: false },
   ],
   experimental: {
     serverActions: {

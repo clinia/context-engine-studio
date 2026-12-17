@@ -15,7 +15,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { capturingMetrics } from "@/core/observability/metrics/capture.fixture";
 import { studioSpanProcessors } from "@/core/observability/span-processors";
 import { createAuth } from "./auth";
-import { WORKSPACE_COOKIE } from "./constants";
 import { handleProxyRequest } from "./proxy-handler";
 import { handleAuthRequest } from "./route-handler";
 import { startSignIn } from "./sign-in";
@@ -35,7 +34,7 @@ function workspace(id: string): Workspace {
     id,
     name: id,
     url: `https://${id}.w.example.test`,
-    status: "ready",
+    status: "active",
     org: { id: "org1", name: "org1", slug: "org1" },
     issuable: true,
   };
@@ -106,6 +105,8 @@ describe("telemetry of the sign-in and refresh flows", () => {
     vi.stubGlobal("fetch", idp.fetch);
     const { tracer, telemetry, spans, logs, flush, exported } = inMemoryTelemetry();
     const auth = createAuth(config, telemetry.logger);
+    // The refreshes below run hours apart, with no page load to confirm the user in between.
+    vi.spyOn(auth.api, "identityStale").mockResolvedValue(false);
     const secrets: string[] = [CODE, config.cookieSecret, config.oauth.clientSecret];
 
     const start = await startSignIn(auth, "/", telemetry.sli);
@@ -126,11 +127,14 @@ describe("telemetry of the sign-in and refresh flows", () => {
 
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(Date.now() + HOUR_MS);
-    const refreshed = await asNext(tracer, `${STUDIO}/patients`, () =>
+    const refreshed = await asNext(tracer, `${STUDIO}/org1/workspaces/ws1/patients`, () =>
       handleProxyRequest(
         auth,
         noWorkspaces,
-        new NextRequest(`${STUDIO}/patients`, { headers: { cookie: signedIn } }),
+        new NextRequest(`${STUDIO}/org1/workspaces/ws1/patients`, {
+          method: "POST",
+          headers: { cookie: signedIn, "next-action": "abc" },
+        }),
         telemetry,
       ),
     );
@@ -141,11 +145,14 @@ describe("telemetry of the sign-in and refresh flows", () => {
     idp.fetch.mockImplementation(async () =>
       Response.json({ error: "invalid_grant" }, { status: 400 }),
     );
-    await asNext(tracer, `${STUDIO}/patients?tab=chat`, () =>
+    await asNext(tracer, `${STUDIO}/org1/workspaces/ws1/patients?tab=chat`, () =>
       handleProxyRequest(
         auth,
         noWorkspaces,
-        new NextRequest(`${STUDIO}/patients?tab=chat`, { headers: afterRefresh }),
+        new NextRequest(`${STUDIO}/org1/workspaces/ws1/patients?tab=chat`, {
+          method: "POST",
+          headers: { cookie: afterRefresh.get("cookie")!, "next-action": "abc" },
+        }),
         telemetry,
       ),
     );
@@ -159,8 +166,8 @@ describe("telemetry of the sign-in and refresh flows", () => {
     await flush();
     expect(spans.getFinishedSpans().map((span) => span.attributes["http.target"])).toEqual([
       "/auth/callback/clinia",
-      "/patients",
-      "/patients?tab=chat",
+      "/org1/workspaces/ws1/patients",
+      "/org1/workspaces/ws1/patients?tab=chat",
     ]);
     expect(logs.getFinishedLogRecords().map((record) => record.body)).toEqual([
       "forwarding without a workspace token",
@@ -196,7 +203,7 @@ describe("telemetry of the sign-in and refresh flows", () => {
     secrets.push(...cookieValues(signedIn.headers.getSetCookie()));
 
     // Refused for ws2, then granted for ws1 and ws3.
-    for (const path of ["/patients", "/patients"]) {
+    for (const path of ["/org1/workspaces/ws1/patients", "/org1/workspaces/ws1/patients"]) {
       const redirect = await asNext(tracer, `${STUDIO}${path}`, () =>
         handleProxyRequest(
           auth,
@@ -219,26 +226,20 @@ describe("telemetry of the sign-in and refresh flows", () => {
         handleAuthRequest(auth, new Request(callbackUrl, { headers: browser }), telemetry),
       );
       applySetCookies(browser, callback.headers.getSetCookie());
-      // The selected workspace's id is not a secret.
-      const selected = `${WORKSPACE_COOKIE}=`;
-      secrets.push(
-        ...cookieValues(callback.headers.getSetCookie().filter((c) => !c.startsWith(selected))),
-      );
+      secrets.push(...cookieValues(callback.headers.getSetCookie()));
     }
-    const switched = await asNext(tracer, `${STUDIO}/patients?workspace=ws3`, () =>
+    const switched = await asNext(tracer, `${STUDIO}/org1/workspaces/ws3/patients`, () =>
       handleProxyRequest(
         auth,
         directory,
-        new NextRequest(`${STUDIO}/patients?workspace=ws3`, { headers: browser }),
+        new NextRequest(`${STUDIO}/org1/workspaces/ws3/patients`, { headers: browser }),
         telemetry,
       ),
     );
     expect(switched.headers.get("x-middleware-next")).toBe("1");
     expect(idp.workspaceReplays).toEqual([]);
     secrets.push(
-      ...cookieValues(
-        switched.headers.getSetCookie().filter((c) => !c.startsWith(`${WORKSPACE_COOKIE}=`)),
-      ),
+      ...cookieValues(switched.headers.getSetCookie()),
       "workspace-access-token-1",
       "workspace-refresh-token-1",
       "workspace-access-token-2",
@@ -247,11 +248,11 @@ describe("telemetry of the sign-in and refresh flows", () => {
 
     await flush();
     expect(spans.getFinishedSpans().map((span) => span.attributes["http.target"])).toEqual([
-      "/patients",
+      "/org1/workspaces/ws1/patients",
       "/auth/callback/clinia",
-      "/patients",
+      "/org1/workspaces/ws1/patients",
       "/auth/callback/clinia",
-      "/patients?workspace=ws3",
+      "/org1/workspaces/ws3/patients",
     ]);
     expect(logs.getFinishedLogRecords().map((record) => record.body)).toEqual([
       "workspace token mint refused",

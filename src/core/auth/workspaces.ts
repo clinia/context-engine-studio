@@ -102,11 +102,7 @@ function listError(error: unknown): WorkspaceListError {
   return "workspaces_unavailable";
 }
 
-/** `selectedId` when it names an issuable workspace, else the first issuable one. */
-export function activeWorkspace(
-  workspaces: Workspace[],
-  selectedId: string | undefined,
-): Workspace | undefined {
-  const issuable = workspaces.filter((workspace) => workspace.issuable);
-  return issuable.find((workspace) => workspace.id === selectedId) ?? issuable[0];
+/** A workspace the studio opens: active and issuable. */
+export function isOpenable(workspace: Pick<Workspace, "status" | "issuable">): boolean {
+  return workspace.status === "active" && workspace.issuable;
 }

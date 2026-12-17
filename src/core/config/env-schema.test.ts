@@ -79,6 +79,80 @@ describe("envSchema", () => {
     });
   });
 
+  describe("organization slug", () => {
+    const base = { ...required, ...engineCredentials };
+
+    it("is optional", () => {
+      expect(envSchema.parse(base)).not.toHaveProperty("STUDIO_ORG_SLUG");
+    });
+
+    it("accepts a slug", () => {
+      expect(envSchema.parse({ ...base, STUDIO_ORG_SLUG: "acme-health" })).toMatchObject({
+        STUDIO_ORG_SLUG: "acme-health",
+      });
+    });
+
+    it.each(["Acme", "acme/health", "acme--health", ""])("refuses %j", (slug) => {
+      expect(Object.keys(problems({ ...base, STUDIO_ORG_SLUG: slug }))).toEqual([
+        "STUDIO_ORG_SLUG",
+      ]);
+    });
+
+    it("refuses a slug that names a route of the studio", () => {
+      expect(problems({ ...base, STUDIO_ORG_SLUG: "patients" }).STUDIO_ORG_SLUG).toContain(
+        "names a route",
+      );
+    });
+  });
+
+  describe("avatar origins", () => {
+    it("are none by default", () => {
+      expect(envSchema.parse(signIn)).toMatchObject({ STUDIO_AUTH_AVATAR_ORIGINS: [] });
+    });
+
+    it("are read from a comma-separated list", () => {
+      const env = envSchema.parse({
+        ...signIn,
+        STUDIO_AUTH_AVATAR_ORIGINS: "https://cdn.example.com, https://img.example.org",
+      });
+      expect(env).toMatchObject({
+        STUDIO_AUTH_AVATAR_ORIGINS: ["https://cdn.example.com", "https://img.example.org"],
+      });
+    });
+
+    it("refuse an entry that is not a URL", () => {
+      expect(problems({ ...signIn, STUDIO_AUTH_AVATAR_ORIGINS: "cdn.example.com" })).toHaveProperty(
+        "STUDIO_AUTH_AVATAR_ORIGINS.0",
+      );
+    });
+  });
+
+  describe("browser monitoring", () => {
+    const base = { ...required, ...engineCredentials };
+
+    it("is off by default", () => {
+      const env = envSchema.parse(base);
+      expect(env).not.toHaveProperty("FARO_URL");
+      expect(env).toMatchObject({ FARO_DEBUG: false });
+    });
+
+    it("accepts a collector URL and its labels", () => {
+      expect(
+        envSchema.parse({
+          ...base,
+          FARO_URL: "http://localhost:12347/collect",
+          FARO_NAME: "Studio",
+          FARO_ENVIRONMENT: "development",
+          FARO_DEBUG: "true",
+        }),
+      ).toMatchObject({ FARO_URL: "http://localhost:12347/collect", FARO_DEBUG: true });
+    });
+
+    it("refuses a collector URL that is not a URL", () => {
+      expect(Object.keys(problems({ ...base, FARO_URL: "collector" }))).toEqual(["FARO_URL"]);
+    });
+  });
+
   describe("sign-in", () => {
     const base = { ...required, ...engineCredentials };
 

@@ -9,7 +9,10 @@ import { useIngestionStartedToast } from "@/hooks/use-ingestion-started-toast";
 import messages from "../../messages/en.json";
 
 const push = vi.fn();
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
+vi.mock("next/navigation", () => ({
+  useParams: () => ({ org: "acme", workspace: "ws1" }),
+  useRouter: () => ({ push }),
+}));
 
 function Harness() {
   const notify = useIngestionStartedToast();
@@ -52,7 +55,7 @@ describe("useIngestionStartedToast", () => {
     const shown = action.closest("[data-sonner-toast]");
     await act(async () => fireEvent.click(action));
 
-    expect(push).toHaveBeenCalledWith("/patients/jeanne-tremblay/ingestions");
+    expect(push).toHaveBeenCalledWith("/acme/workspaces/ws1/patients/jeanne-tremblay/ingestions");
     // Sonner keeps a dismissed toast mounted for its exit animation, marked as removed.
     await vi.waitFor(() => expect(shown?.getAttribute("data-removed")).toBe("true"));
   });

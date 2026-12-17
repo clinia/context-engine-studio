@@ -20,13 +20,16 @@ const BROWSER_ROUTES = new Set([CALLBACK_ROUTE, "POST /sign-out"]);
  * - Answers 404 for a route outside {@link BROWSER_ROUTES}, and for every route when `auth`
  *   is `undefined` (sign-in disabled).
  * - A callback whose `state` is a workspace authorization's completes it, and is recorded as a
- *   workspace token mint; any other callback is better-auth's sign-in.
- * - Redirects a workspace authorization's callback to a path, so the browser stays on the origin
- *   it used.
+ *   workspace token mint; one whose `state` is an identity check's completes that; any other
+ *   callback is better-auth's sign-in.
+ * - Redirects a workspace authorization's or identity check's callback to a path, so the browser
+ *   stays on the origin it used.
  */
 export async function handleAuthRequest(
   auth:
-    | (Pick<Auth, "handler"> & { api?: Pick<Auth["api"], "completeWorkspaceAuthorization"> })
+    | (Pick<Auth, "handler"> & {
+        api?: Pick<Auth["api"], "completeWorkspaceAuthorization" | "completeIdentityCheck">;
+      })
     | undefined,
   req: Request,
   telemetry: AuthTelemetry,
@@ -55,6 +58,22 @@ export async function handleAuthRequest(
         headers: { Location: callback.location },
       });
       appendSetCookies(response, workspace.headers.getSetCookie());
+      return response;
+    }
+
+    const identity = await auth.api.completeIdentityCheck({
+      body: { search },
+      headers: req.headers,
+      returnHeaders: true,
+    });
+    if (identity.response.handled) {
+      const { outcome } = identity.response;
+      if (outcome) telemetry.sli.recordIdentityCheck({ result: outcome });
+      const response = new Response(null, {
+        status: 302,
+        headers: { Location: identity.response.location },
+      });
+      appendSetCookies(response, identity.headers.getSetCookie());
       return response;
     }
   }
